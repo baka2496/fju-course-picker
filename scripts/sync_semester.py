@@ -457,8 +457,9 @@ def export_static_bundles(conn: sqlite3.Connection) -> dict[str, Any]:
             credit_num = int(credit) if float(credit).is_integer() else round(float(credit), 1)
             slots = json.loads(slots_json)
 
-            # Attach curated notes by registration code or main code
-            curated = sem_notes.get(code) or sem_notes.get(main_code)
+            # Attach curated notes strictly by exact registration code so DK cross-listed
+            # fee-bearing sections never inherit the regular department section's notes
+            curated = sem_notes.get(code)
 
             item: dict[str, Any] = {
                 "id": cid,

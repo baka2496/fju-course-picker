@@ -97,6 +97,7 @@
   let deptFilter = '';
   let divFilter = 'D';
   let dayFilter = 'all';
+  let hideUnaddable = true;
   let onlyOpenExt = false;
   let onlyNoConflict = false;
   let activeSlotFilter = null; // { day, periodIdx } or null
@@ -522,6 +523,27 @@
     showToast(`已鎖定帶入 ${defaults.length} 門本系必修（新增 ${added} 門）`);
   }
 
+  function isUnaddableCourse(c) {
+    // Keep already-selected or own-major grade-matched required courses visible in req/timetable
+    if (selectedIds.has(c.id)) return false;
+    const isOwnMajorReq = c.dpt === prefs.majorDpt && c.reqSel === 'R';
+    if (activeCat === 'req' && isOwnMajorReq) {
+      return (c.yMin > 0 && prefs.grade < c.yMin) || (c.yMax > 0 && prefs.grade > c.yMax);
+    }
+    // System explicitly rejects adding (e.g. 拒退拒加 / 可退拒加: 資訊系統專題、專題(一)、導師時間、產業實習)
+    if (c.kind && c.kind.includes('拒加')) return true;
+    // Grade restriction mismatch (only applies to undergraduate D/C divisions; G/T use grad years 1-2)
+    if (c.div === 'D' || c.div === 'C') {
+      if (c.yMin > 0 && prefs.grade < c.yMin) return true;
+      if (c.yMax > 0 && prefs.grade > c.yMax) return true;
+    }
+    // Other departments' advisor time / capstone thesis / internship with 0 external seats
+    if (c.dpt !== prefs.majorDpt && c.extCap === 0 && (c.name === '導師時間' || /專題[（(]?[一二三四]/.test(c.name) || /產業實習|畢業製作|畢業論文/.test(c.name))) {
+      return true;
+    }
+    return false;
+  }
+
   // --- Filtering & Sorting across ALL 5,600+ courses ---
   function getFilteredCourses() {
     if (!currentSemData) return [];
@@ -531,6 +553,7 @@
     const matches = [];
     for (const c of currentSemData.courses) {
       if (divFilter !== 'ALL' && c.div !== divFilter) continue;
+      if (hideUnaddable && isUnaddableCourse(c)) continue;
       if (hideD1 && hasD1(c)) continue;
       if (onlyOpenExt && c.extCap <= 0) continue;
       if (deptFilter && c.dpt !== deptFilter) continue;
@@ -586,8 +609,18 @@
       matches.push(c);
     }
 
-    // Sort: curated notes & open seats first, then chronological slot, then code
+    // Sort: non-conflicting-with-locked & curated notes & open seats first, then chronological slot
+    const lockedConflictSet = new Set();
+    for (const c of matches) {
+      if (!selectedIds.has(c.id) && getConflicts(c).some((o) => lockedIds.has(o.id))) {
+        lockedConflictSet.add(c.id);
+      }
+    }
     matches.sort((a, b) => {
+      const aBlock = lockedConflictSet.has(a.id) ? 1 : 0;
+      const bBlock = lockedConflictSet.has(b.id) ? 1 : 0;
+      if (aBlock !== bBlock) return aBlock - bBlock;
+
       const aNote = a.shortWhat ? 0 : 1;
       const bNote = b.shortWhat ? 0 : 1;
       if (aNote !== bNote) return aNote - bNote;
@@ -595,6 +628,10 @@
       const aOpen = a.extCap > 0 || a.dpt === prefs.majorDpt ? 0 : 1;
       const bOpen = b.extCap > 0 || b.dpt === prefs.majorDpt ? 0 : 1;
       if (aOpen !== bOpen) return aOpen - bOpen;
+
+      const aDk = a.code.startsWith('DK') ? 1 : 0;
+      const bDk = b.code.startsWith('DK') ? 1 : 0;
+      if (aDk !== bDk) return aDk - bDk;
 
       const aSlot = a.slots.length ? a.slots[0][0] * 100 + a.slots[0][1] : 9999;
       const bSlot = b.slots.length ? b.slots[0][0] * 100 + b.slots[0][1] : 9999;
@@ -692,6 +729,9 @@
     document.querySelectorAll('#dayGroup .day-btn').forEach((b) => {
       b.classList.toggle('active', !activeSlotFilter && b.dataset.day === dayFilter);
     });
+    const unaddBtn = document.getElementById('hideUnaddableBtn');
+    unaddBtn.classList.toggle('active', hideUnaddable);
+    unaddBtn.textContent = hideUnaddable ? '✓ 排除不可加選' : '排除不可加選';
     const d1Btn = document.getElementById('hideD1Btn');
     d1Btn.classList.toggle('active', hideD1);
     d1Btn.textContent = hideD1 ? '✓ 排除早八' : '排除早八';
@@ -883,17 +923,19 @@
     // Contextual info banner for IM / CSIE tabs
     if (activeCat === 'csie') {
       const allCsie = currentSemData.courses.filter((c) => (divFilter === 'ALL' || c.div === divFilter) && classifyCourse(c) === 'csie');
-      const openCsie = allCsie.filter((c) => c.extCap > 0);
+      const addableCsie = allCsie.filter((c) => !c.kind.includes('拒加'));
+      const openCsie = addableCsie.filter((c) => c.extCap > 0);
       const note = document.createElement('div');
       note.className = 'filter-note';
-      note.innerHTML = `<b>資工系 ${escapeHtml(currentSemId)} 開課現況：</b>本篩選部別共 <b>${allCsie.length}</b> 門資工課，其中 <b>${openCsie.length}</b> 門開放外系名額、${allCsie.length - openCsie.length} 門外系名額為 0（開學須找老師人工加簽）。已優先將外系有名額的課排在最前面。`;
+      note.innerHTML = `<b>資工系 ${escapeHtml(currentSemId)} 開課現況：</b>資料庫共 ${allCsie.length} 門（已自動排除 ${allCsie.length - addableCsie.length} 門拒加／專題／導師時間）；可加選 <b>${addableCsie.length}</b> 門中，<b>${openCsie.length}</b> 門開放外系名額、${addableCsie.length - openCsie.length} 門外系 0（可參考人工加簽）。`;
       scroller.appendChild(note);
     } else if (activeCat === 'im') {
       const allIm = currentSemData.courses.filter((c) => (divFilter === 'ALL' || c.div === divFilter) && classifyCourse(c) === 'im');
-      const openIm = allIm.filter((c) => c.extCap > 0);
+      const addableIm = allIm.filter((c) => !c.kind.includes('拒加'));
+      const openIm = addableIm.filter((c) => c.extCap > 0);
       const note = document.createElement('div');
       note.className = 'filter-note';
-      note.innerHTML = `<b>資管系 ${escapeHtml(currentSemId)} 開課現況：</b>本篩選部別共 <b>${allIm.length}</b> 門資管課（含資管主開學程合開班），其中 <b>${openIm.length}</b> 門開放外系名額；與資工合計共用外系自由選修額度。`;
+      note.innerHTML = `<b>資管系 ${escapeHtml(currentSemId)} 開課現況：</b>資料庫共 ${allIm.length} 門（已自動排除 ${allIm.length - addableIm.length} 門拒加／資訊系統專題／導師時間）；可加選 <b>${addableIm.length}</b> 門中，<b>${openIm.length}</b> 門開放外系名額，與資工共用外系額度。`;
       scroller.appendChild(note);
     }
 
@@ -956,7 +998,11 @@
 
       const geTagExtra = cat === 'ge' && c.dpt ? `・${c.dpt}` : '';
       const langBadge = c.lang && c.lang !== '中文' ? `<span class="tag t-meta">${escapeHtml(c.lang)}</span>` : '';
-      const kindBadge = c.kind === '不代入' ? '<span class="tag t-req">不代入</span>' : '';
+      const kindBadge =
+        c.kind === '不代入' || (c.kind && c.kind.includes('拒加'))
+          ? `<span class="tag t-req">${escapeHtml(c.kind)}</span>`
+          : '';
+      const dkBadge = c.code.startsWith('DK') ? '<span class="tag t-im" title="學分學程合開班，選課前請確認是否另收學分費">學程合開(留意學分費)</span>' : '';
       const passedBadge = passed ? '<span class="tag t-passed">✓ 已修過</span>' : '';
       const termBadge = c.term === '學年' ? '<span class="tag t-meta">學年課</span>' : '';
 
@@ -970,7 +1016,7 @@
               <div class="c-title-wrap">
                 <span class="c-name">${escapeHtml(c.name)}</span>
                 <span class="tag ${tg.cls}">${tg.text}${escapeHtml(geTagExtra)}</span>
-                ${kindBadge}${termBadge}${langBadge}${passedBadge}
+                ${kindBadge}${dkBadge}${termBadge}${langBadge}${passedBadge}
               </div>
               <div class="c-right">
                 <span class="seat-pill ${seatCls}" title="系統外系名額／總人數">${escapeHtml(seatLabel)}</span>
@@ -1424,6 +1470,13 @@
       };
     });
 
+    document.getElementById('hideUnaddableBtn').onclick = () => {
+      hideUnaddable = !hideUnaddable;
+      visibleLimit = PAGE_CHUNK;
+      render();
+      showToast(hideUnaddable ? '已隱藏拒加、他系專題／導師時間與年級不符課程' : '已顯示包含不可加選在內的全部課程');
+    };
+
     document.getElementById('hideD1Btn').onclick = () => {
       hideD1 = !hideD1;
       saveSemesterState();
@@ -1456,6 +1509,7 @@
       divFilter = 'D';
       dayFilter = 'all';
       activeGeField = 'all';
+      hideUnaddable = true;
       onlyOpenExt = false;
       onlyNoConflict = false;
       activeSlotFilter = null;

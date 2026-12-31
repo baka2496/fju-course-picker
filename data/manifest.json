@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T02:38:43+08:00",
+  "generatedAt": "2027-01-01T02:57:05+08:00",
   "defaultSemester": "115-2",
   "semesters": [
     {
@@ -12,7 +12,7 @@
       "dayCourses": 3784,
       "syncedAt": "2027-01-01T02:34:31+08:00",
       "source": "travellerlink-api",
-      "curatedCount": 37
+      "curatedCount": 35
     },
     {
       "semId": "115-1",

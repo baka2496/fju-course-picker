@@ -126,6 +126,12 @@ test("115-2 資管與資工課程完整收錄且分類精確（含雲端學程�
   assert.ok(cloud, "Missing DK28019411 under IM");
   assert.equal(cloud.mainCode, "D740219411");
   assert.equal(cloud.extCap, 5);
+  assert.ok(cloud.shortWhat, "DK28019411 should retain its exact-code curated warning");
+
+  // DK cross-listed section of 服務科學 must NOT inherit regular D740324500 curated note
+  const dkSvc = dayIm.find((c) => c.code === "DK05024500");
+  assert.ok(dkSvc, "Missing DK05024500");
+  assert.equal(dkSvc.shortWhat, undefined, "DK05024500 must not inherit regular section curated note");
 
   const tele = dayCsie.find((c) => c.code === "D510118916");
   assert.ok(tele, "Missing D510118916 under CSIE");
@@ -338,23 +344,42 @@ async function runBrowserAndServerSuite(screenshotDir) {
     assert.equal(bothRes.csieBlocks, 1);
     assert.equal(bothRes.firstCardName, "遠距醫療健康服務");
     assert.equal(bothRes.firstCardTag, "資工");
-    assert.ok(bothRes.noteText.includes("56") && bothRes.noteText.includes("1"));
+    assert.ok(bothRes.noteText.includes("56") && bothRes.noteText.includes("31"));
     assert.equal(bothRes.topbarOverflow, false, "Topbar overflows at 1440px");
+
+    // Regression check: CSIE tab by default must NOT show 專題(一), 導師時間, 產業實習, or 拒加 courses
+    const csieClean = await evalJs(`(() => {
+      const names = [...document.querySelectorAll('.card .c-name')].map(e => e.textContent.trim());
+      return {
+        count: names.length,
+        hasCapstone: names.some(n => n.includes('專題(一)') || n.includes('導師時間') || n.includes('產業實習')),
+      };
+    })()`);
+    assert.equal(csieClean.hasCapstone, false, "CSIE tab leaked unaddable capstone/advisor courses by default");
+    assert.ok(csieClean.count <= 31 && csieClean.count >= 25, `Unexpected CSIE addable count: ${csieClean.count}`);
     await new Promise((r) => setTimeout(r, 240));
     await snap("v3_dark_115_2_csie_1440.png");
 
-    // Click IM tab & snap
+    // Click IM tab, verify ZERO 資訊系統專題 / 導師時間 / 產業實習 by default, and verify toggle reveals raw DB
     const imRes = await evalJs(`(() => {
       document.querySelector('[data-filter="im"]').click();
-      return {
-        tags: [...document.querySelectorAll('.card .tag.t-im')].length,
-        cards: document.querySelectorAll('.card').length,
-        noteText: document.querySelector('.filter-note')?.textContent.trim(),
-      };
+      const names = [...document.querySelectorAll('.card .c-name')].map(e => e.textContent.trim());
+      const tags = [...document.querySelectorAll('.card .tag.t-im')].length;
+      const cards = document.querySelectorAll('.card').length;
+      const noteText = document.querySelector('.filter-note')?.textContent.trim();
+      const hasJunk = names.some(n => n.includes('資訊系統專題') || n.includes('導師時間') || n.includes('產業實習'));
+
+      // Toggle off hideUnaddable to confirm raw DB still contains all 60+ IM courses, then toggle back on
+      document.getElementById('hideUnaddableBtn').click();
+      const rawCountText = document.getElementById('resultCount').textContent;
+      document.getElementById('hideUnaddableBtn').click();
+      return { tags, cards, noteText, hasJunk, rawCountText };
     })()`);
-    assert.ok(imRes.cards >= 40, `Expected full IM list in DB, got ${imRes.cards}`);
-    assert.equal(imRes.tags, imRes.cards);
-    assert.ok(imRes.noteText.includes("資管系 115-2"));
+    assert.equal(imRes.hasJunk, false, "IM tab leaked 資訊系統專題 / 導師時間 / 產業實習 by default");
+    assert.ok(imRes.cards >= 30 && imRes.cards <= 45, `Expected clean addable IM count (~38-43), got ${imRes.cards}`);
+    assert.ok(imRes.tags >= imRes.cards);
+    assert.ok(imRes.noteText.includes("資管系 115-2") && imRes.noteText.includes("已自動排除 22 門"));
+    assert.ok(imRes.rawCountText.includes("62") || imRes.rawCountText.includes("65"), `Expected raw DB count when toggled off: ${imRes.rawCountText}`);
     await new Promise((r) => setTimeout(r, 150));
     await snap("v3_dark_115_2_im_1440.png");
 
