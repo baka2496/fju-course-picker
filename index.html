@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>輔大排課網站｜全校課程資料庫</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>輔大排課</h1>
+      <select id="semSelect" class="sem-select" title="切換學期資料庫"></select>
+      <div class="meter">
+        <span id="statTotal" class="credit-pill">0 / 25 學分</span>
+        <span class="mini-stat">系選 <b id="statDept">+0</b>/<span id="lblDeptGoal">10</span></span>
+        <span class="mini-stat">資管 <b id="statIm">+0</b></span>
+        <span class="mini-stat">資工 <b id="statCsie">+0</b></span>
+        <span class="mini-stat hide-md" title="資管、資工與其他外系合計">外系 <b id="statExt">+0</b>/<span id="lblExtGoal">3</span></span>
+        <span class="mini-stat hide-md">通識 <b id="statGe">0</b>/<span id="lblGeMax">2</span></span>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="syncModalBtn" type="button" class="btn" title="新增或更新學期全校課表資料庫">＋ 學期同步</button>
+      <button id="settingsBtn" type="button" class="btn" title="設定主修系所、學分目標與匯入 FJU-SIS-MCP 成績">⚙️ 設定 / SIS</button>
+      <button id="themeBtn" type="button" class="btn">深色</button>
+      <button id="copyAllBtn" type="button" class="btn">複製代碼</button>
+      <button id="exportPngBtn" type="button" class="btn btn-primary">下載 PNG</button>
+    </div>
+  </header>
+
+  <main class="split">
+    <!-- LEFT: Fixed Timetable -->
+    <section class="left">
+      <div class="left-meta">
+        <div class="legend">
+          <span><span class="dot" style="background:#e11d48"></span>必修</span>
+          <span><span class="dot" style="background:#2563eb"></span>系選</span>
+          <span><span class="dot" style="background:#d97706"></span>資管</span>
+          <span><span class="dot" style="background:#0891b2"></span>資工</span>
+          <span><span class="dot" style="background:#7c3aed"></span>體英國</span>
+          <span><span class="dot" style="background:#059669"></span>通識</span>
+          <span><span class="dot" style="background:#db2777"></span>其他系</span>
+        </div>
+        <div class="left-tools">
+          <button id="loadReqBtn" type="button" class="link-btn" title="依設定的主修系所與年級，自動帶入該學期單班必修">帶入本系必修</button>
+          <button id="clearBtn" type="button" class="link-btn danger">清空自選</button>
+        </div>
+      </div>
+
+      <div id="tipBar" class="tip-bar hidden"></div>
+
+      <div class="tt-box">
+        <div id="ttGrid" class="tt-grid"></div>
+      </div>
+
+      <div id="floatingBox" class="floating-bar hidden"></div>
+    </section>
+
+    <!-- RIGHT: Full-School Database Picker -->
+    <aside class="right">
+      <div class="right-top">
+        <div class="pills" id="catPills">
+          <button data-filter="featured" class="seg active">精選</button>
+          <button data-filter="req" class="seg">必修</button>
+          <button data-filter="dept" class="seg">系選</button>
+          <button data-filter="im" class="seg">資管</button>
+          <button data-filter="csie" class="seg">資工</button>
+          <button data-filter="core" class="seg">體英國</button>
+          <button data-filter="ge" class="seg">通識</button>
+          <button data-filter="all" class="seg">全校</button>
+        </div>
+
+        <div id="geSubPills" class="ge-sub-pills hidden">
+          <button data-ge="all" class="sub-seg active">全部通識</button>
+          <button data-ge="NT" class="sub-seg">NT 自然科技</button>
+          <button data-ge="PT" class="sub-seg">PT 人文藝術</button>
+          <button data-ge="ST" class="sub-seg">ST 社會科學</button>
+          <button data-ge="DT" class="sub-seg">DT 永續素養</button>
+        </div>
+
+        <div class="search-row">
+          <input id="searchInput" class="input" type="search" placeholder="搜尋課名、老師、選課代碼、教室、系所..." />
+          <select id="deptSelect" class="select" title="依系所篩選">
+            <option value="">全部系所</option>
+          </select>
+          <select id="divSelect" class="select" title="依部別篩選">
+            <option value="D">日間部</option>
+            <option value="C">進修部</option>
+            <option value="G">碩博班</option>
+            <option value="T">在職專班</option>
+            <option value="ALL">全部部別</option>
+          </select>
+        </div>
+
+        <div class="filter-row">
+          <div class="day-group" id="dayGroup">
+            <button class="day-btn active" data-day="all">全週</button>
+            <button class="day-btn" data-day="0">一</button>
+            <button class="day-btn" data-day="1">二</button>
+            <button class="day-btn" data-day="2">三</button>
+            <button class="day-btn" data-day="3">四</button>
+            <button class="day-btn" data-day="4">五</button>
+            <button class="day-btn" data-day="5">六</button>
+            <button class="day-btn" data-day="none">無時段</button>
+          </div>
+          <div class="toggles">
+            <button id="hideD1Btn" type="button" class="toggle-chip active" title="排除含早上 D1（08:10）的課">✓ 排除早八</button>
+            <button id="onlyOpenBtn" type="button" class="toggle-chip" title="只顯示系統外系名額 > 0 的課">只看外系有名額</button>
+            <button id="noConflictBtn" type="button" class="toggle-chip" title="只顯示不與目前已選課表衝堂的課">只看不衝堂</button>
+          </div>
+        </div>
+
+        <div class="status-strip">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span id="resultCount">載入課程資料庫中...</span>
+            <button id="slotChip" type="button" class="slot-chip hidden"></button>
+          </div>
+          <button id="resetFiltersBtn" type="button" class="link-btn">重設篩選</button>
+        </div>
+      </div>
+
+      <div id="rightScroll" class="right-scroll"></div>
+    </aside>
+  </main>
+
+  <!-- Sync Semester Modal -->
+  <div id="syncModal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+      <div class="modal-head">
+        <h2 id="syncModalTitle">學期資料庫與同步管理</h2>
+        <button type="button" class="btn" data-close-modal="syncModal">關閉</button>
+      </div>
+
+      <div class="modal-sec">
+        <h3>資料庫已收錄學期（SQLite <code class="mono">data/courses.db</code>）</h3>
+        <div id="semListBox" class="sem-list"></div>
+      </div>
+
+      <div class="modal-sec">
+        <h3>新增或更新學期（從輔大 SIS 官方公開開課系統抓取全部課程）</h3>
+        <div class="form-grid">
+          <label class="field">
+            <b>學年度（民國年）</b>
+            <input id="syncHyInput" class="input" type="number" min="110" max="130" value="116" />
+          </label>
+          <label class="field">
+            <b>學期</b>
+            <select id="syncHtSelect" class="input">
+              <option value="1">第 1 學期（上學期）</option>
+              <option value="2">第 2 學期（下學期）</option>
+            </select>
+          </label>
+        </div>
+        <div id="serverSyncArea" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button id="runSyncBtn" type="button" class="btn btn-accent">立即同步該學期全部課程</button>
+          <span id="syncStatusText" style="font-size:12px;color:var(--muted)"></span>
+        </div>
+        <div id="staticSyncArea">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">
+            目前為靜態網頁模式。想在本機一鍵更新新學期，請執行 <code class="mono">py server.py --open</code>，或在終端機執行：
+          </div>
+          <div class="code-box">
+            <span id="syncCmdText">py scripts/sync_semester.py 116-1</span>
+            <button id="copySyncCmdBtn" type="button" class="btn">複製指令</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & FJU-SIS-MCP Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-head">
+        <h2 id="settingsModalTitle">個人設定與 FJU-SIS-MCP 串接</h2>
+        <button type="button" class="btn" data-close-modal="settingsModal">關閉</button>
+      </div>
+
+      <div class="modal-sec">
+        <h3>主修系所與學分目標（跨學期通用）</h3>
+        <div class="form-grid">
+          <label class="field">
+            <b>我的主修系所</b>
+            <select id="prefMajorDpt" class="input"></select>
+          </label>
+          <label class="field">
+            <b>我的年級</b>
+            <select id="prefGrade" class="input">
+              <option value="1">一年級</option>
+              <option value="2">二年級</option>
+              <option value="3">三年級</option>
+              <option value="4">四年級</option>
+            </select>
+          </label>
+          <label class="field">
+            <b>同系跨組系所代碼（逗號分隔，可留空）</b>
+            <input id="prefSiblingDpts" class="input" type="text" placeholder="例如 56（光電組）" />
+          </label>
+          <label class="field">
+            <b>本學期學分上限</b>
+            <input id="prefMaxCr" class="input" type="number" min="9" max="32" />
+          </label>
+          <label class="field">
+            <b>本學期最低學分</b>
+            <input id="prefMinCr" class="input" type="number" min="0" max="25" />
+          </label>
+          <label class="field">
+            <b>系選目標學分</b>
+            <input id="prefDeptGoal" class="input" type="number" min="0" max="40" />
+          </label>
+          <label class="field">
+            <b>外系自由選修剩餘額度</b>
+            <input id="prefExtGoal" class="input" type="number" min="0" max="30" />
+          </label>
+          <label class="field">
+            <b>每學期通識上限科數</b>
+            <input id="prefGeMax" class="input" type="number" min="0" max="6" />
+          </label>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button id="savePrefsBtn" type="button" class="btn btn-accent">儲存設定</button>
+        </div>
+      </div>
+
+      <div class="modal-sec">
+        <h3>串接 FJU-SIS-MCP：匯入已修過課程（只存在本機瀏覽器）</h3>
+        <div style="font-size:12px;color:var(--muted)">
+          匯入後，課表與清單會自動標記「已修過」避免重複選課。資料僅存於你的瀏覽器 <code class="mono">localStorage</code>，絕不會寫入程式碼或上傳。
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span id="passedSummary" style="font-size:12px;font-weight:700">尚未匯入已修課程</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button id="fetchFjusisBtn" type="button" class="btn hidden">從本機 fjusis 匯入</button>
+            <button id="clearPassedBtn" type="button" class="btn">清除已修紀錄</button>
+          </div>
+        </div>
+        <textarea id="sisGradesInput" class="textarea" placeholder="貼上 `fjusis grades --json` 的輸出內容（支援完整 JSON 陣列或物件）..."></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button id="importGradesBtn" type="button" class="btn btn-primary">解析並匯入已修課程</button>
+        </div>
+      </div>
+
+      <div class="modal-sec">
+        <h3>排課備份與還原</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="exportBackupBtn" type="button" class="btn">匯出排課備份 JSON</button>
+          <label class="btn" style="display:inline-flex;align-items:center">
+            匯入排課備份 JSON
+            <input id="importBackupInput" type="file" accept="application/json" style="display:none" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="data/manifest.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

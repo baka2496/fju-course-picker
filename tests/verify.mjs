@@ -1,0 +1,545 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import vm from "node:vm";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+const INDEX_PATH = path.join(ROOT, "index.html");
+const APP_JS_PATH = path.join(ROOT, "app.js");
+const STYLES_PATH = path.join(ROOT, "styles.css");
+const MANIFEST_PATH = path.join(ROOT, "data", "manifest.json");
+const DB_PATH = path.join(ROOT, "data", "courses.db");
+
+const results = [];
+function test(name, fn) {
+  results.push({ name, fn });
+}
+
+function findPython() {
+  const candidates = [
+    "C:\\Users\\shiro\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+    "C:\\Users\\shiro\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+    "C:\\Users\\shiro\\AppData\\Local\\Programs\\Python\\Python311\\python.exe",
+    "/usr/bin/python3",
+    "python3",
+    "python",
+  ];
+  for (const exe of candidates) {
+    if (exe.includes("\\") || exe.includes("/")) {
+      if (fs.existsSync(exe)) return exe;
+    } else {
+      const probe = spawnSync(exe, ["-c", "import sqlite3; print('ok')"], { encoding: "utf8" });
+      if (probe.status === 0 && probe.stdout.includes("ok")) return exe;
+    }
+  }
+  return null;
+}
+
+function loadSemesterBundle(semId) {
+  const bundlePath = path.join(ROOT, "data", "semesters", `${semId}.js`);
+  assert.ok(fs.existsSync(bundlePath), `Missing semester bundle: ${bundlePath}`);
+  const code = fs.readFileSync(bundlePath, "utf8");
+  const sandbox = { window: {} };
+  vm.runInNewContext(code, sandbox, { filename: bundlePath });
+  return sandbox.window.__FJU_SEMESTERS__[semId];
+}
+
+// 1. Code & Schema Checks
+test("前端與後端程式碼語法皆正確", () => {
+  new vm.Script(fs.readFileSync(APP_JS_PATH, "utf8"), { filename: APP_JS_PATH });
+  const py = findPython();
+  if (py) {
+    const res = spawnSync(
+      py,
+      ["-m", "py_compile", path.join(ROOT, "scripts", "sync_semester.py"), path.join(ROOT, "server.py")],
+      { encoding: "utf8" }
+    );
+    assert.equal(res.status, 0, `Python compile failed: ${res.stderr}`);
+  }
+});
+
+test("不得殘留舊的合併「資管資工」標籤或樣式", () => {
+  const combined =
+    fs.readFileSync(INDEX_PATH, "utf8") +
+    fs.readFileSync(STYLES_PATH, "utf8") +
+    fs.readFileSync(APP_JS_PATH, "utf8");
+  for (const re of [/資管資工/, /資管／資工/, /\bcat-ext\b/, /\bt-ext\b/]) {
+    assert.equal(re.test(combined), false, `Found forbidden pattern: ${re}`);
+  }
+});
+
+test("SQLite 資料庫與 manifest 收錄多個學期且筆數一致", () => {
+  assert.ok(fs.existsSync(DB_PATH), "Missing data/courses.db");
+  assert.ok(fs.existsSync(MANIFEST_PATH), "Missing data/manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
+  assert.ok(manifest.semesters.length >= 2, `Expected >=2 semesters, got ${manifest.semesters.length}`);
+
+  const semIds = manifest.semesters.map((s) => s.semId);
+  assert.ok(semIds.includes("115-2"), "Missing 115-2 semester");
+  assert.ok(semIds.includes("115-1"), "Missing 115-1 semester");
+
+  const py = findPython();
+  if (py) {
+    const q = spawnSync(
+      py,
+      [
+        "-c",
+        `import json, sqlite3; c = sqlite3.connect(r'${DB_PATH}'); ` +
+          `print(json.dumps(dict(c.execute('SELECT sem_id, COUNT(*) FROM courses GROUP BY sem_id').fetchall())))`,
+      ],
+      { encoding: "utf8" }
+    );
+    assert.equal(q.status, 0, q.stderr);
+    const dbCounts = JSON.parse(q.stdout);
+    for (const s of manifest.semesters) {
+      assert.equal(dbCounts[s.semId], s.totalCourses, `SQLite vs manifest mismatch for ${s.semId}`);
+      assert.ok(s.totalCourses > 5000, `Unexpectedly low course count for ${s.semId}: ${s.totalCourses}`);
+    }
+  }
+});
+
+test("115-2 資管與資工課程完整收錄且分類精確（含雲端學程合開班）", () => {
+  const s1152 = loadSemesterBundle("115-2");
+  assert.equal(s1152.courses.length, 5643);
+
+  const ids = new Set();
+  for (const c of s1152.courses) {
+    assert.equal(ids.has(c.id), false, `Duplicate course id: ${c.id}`);
+    ids.add(c.id);
+    assert.ok(c.name && c.code, `Missing name/code on ${c.id}`);
+  }
+
+  const dayIm = s1152.courses.filter(
+    (c) => c.div === "D" && (c.dpt === "74" || (c.mainCode || c.code).slice(1, 3) === "74")
+  );
+  const dayCsie = s1152.courses.filter(
+    (c) => c.div === "D" && (c.dpt === "51" || (c.mainCode || c.code).slice(1, 3) === "51")
+  );
+  assert.ok(dayIm.length >= 60, `Expected >=60 daytime IM courses, got ${dayIm.length}`);
+  assert.ok(dayCsie.length >= 55, `Expected >=55 daytime CSIE courses, got ${dayCsie.length}`);
+
+  const cloud = dayIm.find((c) => c.code === "DK28019411");
+  assert.ok(cloud, "Missing DK28019411 under IM");
+  assert.equal(cloud.mainCode, "D740219411");
+  assert.equal(cloud.extCap, 5);
+
+  const tele = dayCsie.find((c) => c.code === "D510118916");
+  assert.ok(tele, "Missing D510118916 under CSIE");
+  assert.equal(tele.extCap, 40);
+  assert.equal(dayCsie.filter((c) => c.extCap > 0).length, 1);
+
+  // Verify 115-1 bundle also loads cleanly
+  const s1151 = loadSemesterBundle("115-1");
+  assert.equal(s1151.courses.length, 5577);
+});
+
+// 2. Real Browser + Local Server E2E Suite
+function findBrowser() {
+  const candidates = [
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+async function runBrowserAndServerSuite(screenshotDir) {
+  const browserPath = findBrowser();
+  if (!browserPath) {
+    console.log("SKIP: Browser E2E suite (no Chrome/Edge executable found)");
+    return { skipped: true };
+  }
+
+  const py = findPython();
+  const serverPort = 18765 + Math.floor(Math.random() * 400);
+  let serverProc = null;
+  if (py) {
+    serverProc = spawn(py, ["-X", "utf8", path.join(ROOT, "server.py"), "--port", String(serverPort)], {
+      stdio: "ignore",
+    });
+    for (let i = 0; i < 30; i++) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${serverPort}/api/health`);
+        if (r.ok) break;
+      } catch {}
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+
+  const cdpPort = 9222 + Math.floor(Math.random() * 500);
+  const profileDir = path.join(os.tmpdir(), `fju_course_picker_e2e_${cdpPort}`);
+  fs.mkdirSync(profileDir, { recursive: true });
+
+  const browserProc = spawn(
+    browserPath,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-first-run",
+      "--no-default-browser-check",
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${profileDir}`,
+      "--window-size=1440,900",
+      "about:blank",
+    ],
+    { stdio: "ignore" }
+  );
+
+  let ws;
+  try {
+    let target;
+    for (let i = 0; i < 40; i++) {
+      try {
+        const resp = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        const pages = await resp.json();
+        target = pages.find((p) => p.type === "page");
+        if (target?.webSocketDebuggerUrl) break;
+      } catch {}
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.ok(target?.webSocketDebuggerUrl, "Failed to connect to browser CDP");
+
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    let msgId = 0;
+    const pending = new Map();
+    const consoleErrors = [];
+    const pageExceptions = [];
+
+    ws.addEventListener("message", (ev) => {
+      const msg = JSON.parse(ev.data.toString());
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      } else if (msg.method === "Runtime.exceptionThrown") {
+        pageExceptions.push(msg.params.exceptionDetails?.text || "Runtime exception");
+      } else if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") {
+        consoleErrors.push(msg.params.args.map((a) => a.value || a.description).join(" "));
+      }
+    });
+
+    const send = (method, params = {}) =>
+      new Promise((resolve, reject) => {
+        const id = ++msgId;
+        pending.set(id, { resolve, reject });
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+
+    const evalJs = async (expression) => {
+      const res = await send("Runtime.evaluate", {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      if (res.exceptionDetails) {
+        throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+      }
+      return res.result.value;
+    };
+
+    const setViewport = async (width, height, mobile = false) => {
+      await send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile,
+      });
+    };
+
+    const snap = async (filename) => {
+      if (!screenshotDir) return;
+      const { data } = await send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(screenshotDir, filename), Buffer.from(data, "base64"));
+    };
+
+    await send("Page.enable");
+    await send("Runtime.enable");
+    await setViewport(1440, 900);
+
+    // Part A: Test direct file:// mode (offline zero-server opening!)
+    await send("Page.navigate", { url: pathToFileURL(INDEX_PATH).href });
+    await new Promise((r) => setTimeout(r, 600));
+    await evalJs(`localStorage.clear(); location.reload();`);
+    await new Promise((r) => setTimeout(r, 700));
+
+    const fileInit = await evalJs(`window.__FJU_PICKER__.getState()`);
+    assert.equal(fileInit.currentSemId, "115-2");
+    assert.equal(fileInit.totalCourses, 5643);
+    assert.equal(fileInit.lockedIds.length, 5, `Expected 5 auto-locked 115-2 required courses, got ${fileInit.lockedIds.length}`);
+
+    // Test legacy v2 localStorage migration
+    await evalJs(`
+      localStorage.clear();
+      localStorage.setItem('fju_115_2_ephy3_picker_v2', JSON.stringify({
+        ids: ['req_lab_b', 'dept_comp_phy', 'ge_gender', 'ext_svc_sci'],
+        dark: true,
+        hideD1: true
+      }));
+      location.reload();
+    `);
+    await new Promise((r) => setTimeout(r, 700));
+    const migrated = await evalJs(`window.__FJU_PICKER__.getState()`);
+    for (const expectedId of ["D1R0331445B", "D1R0314885", "DDTV800752", "D740324500"]) {
+      assert.ok(migrated.selectedIds.includes(expectedId), `Legacy migration missing ${expectedId}`);
+    }
+
+    // Part B: Reset cleanly and verify separate IM & CSIE tabs, selection, stats, search, slot click, SIS import, and semester switch
+    await evalJs(`localStorage.clear(); location.reload();`);
+    await new Promise((r) => setTimeout(r, 700));
+
+    // Switch to dark mode & select IM + CSIE + Lab A + Dept + GE + PE
+    const bothRes = await evalJs(`(() => {
+      document.getElementById('themeBtn').click();
+      const p = window.__FJU_PICKER__;
+      p.toggleCourse('D1R0331445A');
+      p.toggleCourse('D741202492');
+      p.toggleCourse('D510118916');
+      p.toggleCourse('D1R0336194');
+      p.toggleCourse('DPTT816265');
+      p.toggleCourse('DAT6500009A');
+      document.querySelector('[data-filter="csie"]').click();
+      return {
+        total: document.getElementById('statTotal').textContent.trim(),
+        dept: document.getElementById('statDept').textContent.trim(),
+        im: document.getElementById('statIm').textContent.trim(),
+        csie: document.getElementById('statCsie').textContent.trim(),
+        ext: document.getElementById('statExt').textContent.trim(),
+        extWarn: document.getElementById('statExt').classList.contains('warn'),
+        tips: document.getElementById('tipBar').textContent.trim(),
+        imBlocks: document.querySelectorAll('.blk.cat-im').length,
+        csieBlocks: document.querySelectorAll('.blk.cat-csie').length,
+        firstCardName: document.querySelector('.card .c-name')?.textContent.trim(),
+        firstCardTag: document.querySelector('.card .tag')?.textContent.trim(),
+        noteText: document.querySelector('.filter-note')?.textContent.trim(),
+        topbarOverflow: document.querySelector('.topbar').scrollWidth > document.querySelector('.topbar').clientWidth,
+      };
+    })()`);
+
+    assert.equal(bothRes.total, "21 / 25 學分");
+    assert.equal(bothRes.dept, "+2");
+    assert.equal(bothRes.im, "+3");
+    assert.equal(bothRes.csie, "+3");
+    assert.equal(bothRes.ext, "+6");
+    assert.equal(bothRes.extWarn, true);
+    assert.ok(bothRes.tips.includes("外系（資管＋資工）超出剩餘 3 學分額度"));
+    assert.equal(bothRes.imBlocks, 1);
+    assert.equal(bothRes.csieBlocks, 1);
+    assert.equal(bothRes.firstCardName, "遠距醫療健康服務");
+    assert.equal(bothRes.firstCardTag, "資工");
+    assert.ok(bothRes.noteText.includes("56") && bothRes.noteText.includes("1"));
+    assert.equal(bothRes.topbarOverflow, false, "Topbar overflows at 1440px");
+    await new Promise((r) => setTimeout(r, 240));
+    await snap("v3_dark_115_2_csie_1440.png");
+
+    // Click IM tab & snap
+    const imRes = await evalJs(`(() => {
+      document.querySelector('[data-filter="im"]').click();
+      return {
+        tags: [...document.querySelectorAll('.card .tag.t-im')].length,
+        cards: document.querySelectorAll('.card').length,
+        noteText: document.querySelector('.filter-note')?.textContent.trim(),
+      };
+    })()`);
+    assert.ok(imRes.cards >= 40, `Expected full IM list in DB, got ${imRes.cards}`);
+    assert.equal(imRes.tags, imRes.cards);
+    assert.ok(imRes.noteText.includes("資管系 115-2"));
+    await new Promise((r) => setTimeout(r, 150));
+    await snap("v3_dark_115_2_im_1440.png");
+
+    // Test full-school search across all 5,643 courses (daytime + all divisions)
+    const searchRes = await evalJs(`(async () => {
+      const inp = document.getElementById('searchInput');
+      inp.value = '程式設計';
+      inp.dispatchEvent(new Event('input'));
+      await new Promise(r => setTimeout(r, 180));
+      document.querySelector('[data-filter="all"]').click();
+      const dayProgCards = document.querySelectorAll('.card').length;
+
+      inp.value = '機器學習';
+      inp.dispatchEvent(new Event('input'));
+      const divSel = document.getElementById('divSelect');
+      divSel.value = 'ALL';
+      divSel.dispatchEvent(new Event('change'));
+      await new Promise(r => setTimeout(r, 180));
+      const allMlCards = document.querySelectorAll('.card').length;
+      return { dayProgCards, allMlCards };
+    })()`);
+    assert.ok(searchRes.dayProgCards >= 10, `Expected >=10 daytime 程式設計 courses, got ${searchRes.dayProgCards}`);
+    assert.ok(searchRes.allMlCards >= 4, `Expected >=4 all-division 機器學習 courses, got ${searchRes.allMlCards}`);
+
+    // Clear search & test FJU-SIS-MCP grade JSON import
+    const sisImportRes = await evalJs(`(() => {
+      document.getElementById('resetFiltersBtn').click();
+      document.getElementById('settingsBtn').click();
+      document.getElementById('sisGradesInput').value = JSON.stringify([
+        { sbjNO: '36194', couCNa: '量子電腦概論', score: 92, credit: 2 },
+        { sbjNO: '14885', couCNa: '計算物理', score: 45, credit: 3 }
+      ]);
+      document.getElementById('importGradesBtn').click();
+      const summary = document.getElementById('passedSummary').textContent.trim();
+      const tips = document.getElementById('tipBar').textContent.trim();
+      return { summary, tips };
+    })()`);
+    assert.ok(sisImportRes.summary.includes("已匯入 1 門已修過課程"), `Unexpected summary: ${sisImportRes.summary}`);
+    assert.ok(sisImportRes.tips.includes("量子電腦概論") && sisImportRes.tips.includes("已修過"));
+    await new Promise((r) => setTimeout(r, 150));
+    await snap("v3_settings_sis_modal.png");
+
+    // Close modal & clear passed courses, then test PNG export
+    const pngRes = await evalJs(`(() => {
+      document.getElementById('clearPassedBtn').click();
+      document.querySelector('[data-close-modal="settingsModal"]').click();
+      let href = '', download = '';
+      const orig = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function() { href = this.href; download = this.download; };
+      try { window.__FJU_PICKER__.exportPng(); } finally { HTMLAnchorElement.prototype.click = orig; }
+      return { href, download };
+    })()`);
+    assert.ok(pngRes.href.startsWith("data:image/png;base64,"));
+    assert.ok(pngRes.download.includes("115-2") && pngRes.download.includes("21學分.png"));
+    if (screenshotDir) {
+      fs.writeFileSync(
+        path.join(screenshotDir, "v3_exported_timetable.png"),
+        Buffer.from(pngRes.href.slice("data:image/png;base64,".length), "base64")
+      );
+    }
+
+    // Test Semester Switching (115-2 -> 115-1 -> 115-2) & Light Mode at 1280px
+    await setViewport(1280, 800);
+    const semSwitchRes = await evalJs(`(async () => {
+      document.getElementById('themeBtn').click();
+      await window.__FJU_PICKER__.switchSemester('115-1');
+      const st1151 = window.__FJU_PICKER__.getState();
+      document.querySelector('[data-filter="all"]').click();
+      return {
+        semId: st1151.currentSemId,
+        totalCourses: st1151.totalCourses,
+        lockedCount: st1151.lockedIds.length,
+        topbarOverflow: document.querySelector('.topbar').scrollWidth > document.querySelector('.topbar').clientWidth,
+      };
+    })()`);
+    assert.equal(semSwitchRes.semId, "115-1");
+    assert.equal(semSwitchRes.totalCourses, 5577);
+    assert.ok(semSwitchRes.lockedCount >= 3, `Expected auto-locked 115-1 required courses, got ${semSwitchRes.lockedCount}`);
+    assert.equal(semSwitchRes.topbarOverflow, false, "Topbar overflows at 1280px");
+    await new Promise((r) => setTimeout(r, 240));
+    await snap("v3_light_115_1_1280.png");
+
+    // Switch back to 115-2 and verify 115-2 selections survived!
+    const backRes = await evalJs(`(async () => {
+      await window.__FJU_PICKER__.switchSemester('115-2');
+      return window.__FJU_PICKER__.getState();
+    })()`);
+    assert.equal(backRes.currentSemId, "115-2");
+    assert.ok(backRes.selectedIds.includes("D741202492") && backRes.selectedIds.includes("D510118916"));
+
+    // Part C: Test Local Server Mode (`server.py`) if Python was available
+    if (serverProc) {
+      const health = await (await fetch(`http://127.0.0.1:${serverPort}/api/health`)).json();
+      assert.equal(health.ok, true);
+      assert.equal(health.dbExists, true);
+
+      const dbq = await (
+        await fetch(`http://127.0.0.1:${serverPort}/api/db/query?sem=115-2&q=${encodeURIComponent("量子")}`)
+      ).json();
+      assert.ok(dbq.rows.length >= 2, `Expected >=2 SQLite query matches for 量子, got ${dbq.rows.length}`);
+
+      await setViewport(1440, 900);
+      await send("Page.navigate", { url: `http://127.0.0.1:${serverPort}/` });
+      await new Promise((r) => setTimeout(r, 700));
+      const srvUi = await evalJs(`(() => {
+        document.getElementById('syncModalBtn').click();
+        return {
+          serverAvailable: window.__FJU_PICKER__.getState().serverInfo.available,
+          runSyncVisible: !document.getElementById('serverSyncArea').classList.contains('hidden'),
+          semItems: document.querySelectorAll('#semListBox .sem-item').length,
+        };
+      })()`);
+      assert.equal(srvUi.serverAvailable, true);
+      assert.equal(srvUi.runSyncVisible, true);
+      assert.equal(srvUi.semItems, 2);
+      await new Promise((r) => setTimeout(r, 150));
+      await snap("v3_server_sync_modal.png");
+
+      // Mobile width (390x844) layout verification
+      await evalJs(`document.querySelector('[data-close-modal="syncModal"]').click();`);
+      await setViewport(390, 844, true);
+      await new Promise((r) => setTimeout(r, 200));
+      const mobileCheck = await evalJs(`(() => {
+        const overflow = document.documentElement.scrollWidth > window.innerWidth + 2;
+        const clippedBtns = [...document.querySelectorAll('.topbar .btn')]
+          .filter(b => b.getBoundingClientRect().right > window.innerWidth + 1)
+          .map(b => b.textContent.trim());
+        return { overflow, clippedBtns };
+      })()`);
+      assert.equal(mobileCheck.overflow, false, "Horizontal overflow on 390px mobile viewport");
+      assert.deepEqual(mobileCheck.clippedBtns, [], `Clipped topbar buttons on mobile: ${mobileCheck.clippedBtns.join(', ')}`);
+      await snap("v3_mobile_390.png");
+    }
+
+    assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join("; ")}`);
+    assert.deepEqual(pageExceptions, [], `Page exceptions: ${pageExceptions.join("; ")}`);
+
+    return { skipped: false, browserPath, testedServer: !!serverProc };
+  } finally {
+    try {
+      ws?.close();
+    } catch {}
+    try {
+      browserProc.kill();
+    } catch {}
+    try {
+      serverProc?.kill();
+    } catch {}
+  }
+}
+
+async function main() {
+  const shotArgIdx = process.argv.indexOf("--screenshots");
+  const screenshotDir = shotArgIdx >= 0 ? process.argv[shotArgIdx + 1] : null;
+  if (screenshotDir) fs.mkdirSync(screenshotDir, { recursive: true });
+
+  let passed = 0;
+  for (const t of results) {
+    try {
+      await t.fn();
+      console.log(`PASS: ${t.name}`);
+      passed++;
+    } catch (err) {
+      console.error(`FAIL: ${t.name}\n  ${err.message}`);
+      process.exitCode = 1;
+    }
+  }
+
+  try {
+    const res = await runBrowserAndServerSuite(screenshotDir);
+    if (!res.skipped) {
+      console.log(
+        `PASS: 真實瀏覽器多學期切換、資管/資工分離、全校搜尋、FJU-SIS 匯入、PNG 匯出與手機版面 (${path.basename(res.browserPath)}${res.testedServer ? " + server.py" : ""})`
+      );
+      passed++;
+    }
+  } catch (err) {
+    console.error(`FAIL: 真實瀏覽器 E2E 測試\n  ${err.stack || err.message}`);
+    process.exitCode = 1;
+  }
+
+  if (process.exitCode) {
+    process.exit(process.exitCode);
+  }
+  console.log(`\nALL CHECKS PASSED (${passed} suites)`);
+}
+
+main();

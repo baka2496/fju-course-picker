@@ -1,0 +1,39 @@
+name: Sync FJU Semester Catalog
+
+on:
+  workflow_dispatch:
+    inputs:
+      semester:
+        description: "要同步的學期（格式：學年-學期，例如 116-1）"
+        required: true
+        default: "115-2"
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Sync semester courses from FJU SIS
+        run: python scripts/sync_semester.py "${{ inputs.semester }}"
+      - name: Verify database and bundles
+        run: node tests/verify.mjs
+      - name: Commit updated database if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(data): sync FJU ${{ inputs.semester }} course catalog"
+            git push
+          fi
