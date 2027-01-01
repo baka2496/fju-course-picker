@@ -195,30 +195,37 @@ async function runBrowserAndServerSuite(screenshotDir) {
     }
   }
 
-  const cdpPort = 9222 + Math.floor(Math.random() * 500);
-  const profileDir = path.join(os.tmpdir(), `fju_course_picker_e2e_${cdpPort}`);
-  fs.mkdirSync(profileDir, { recursive: true });
+  let browserProc = null;
+  let target = null;
+  let lastStderr = "";
+  for (let attempt = 0; attempt < 2 && !target?.webSocketDebuggerUrl; attempt++) {
+    const cdpPort = 9222 + Math.floor(Math.random() * 1500);
+    const profileDir = path.join(os.tmpdir(), `fju_course_picker_e2e_${cdpPort}_${attempt}`);
+    fs.mkdirSync(profileDir, { recursive: true });
+    lastStderr = "";
+    browserProc = spawn(
+      browserPath,
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--disable-dev-shm-usage",
+        "--disable-extensions",
+        "--disable-background-networking",
+        "--no-first-run",
+        "--no-default-browser-check",
+        `--remote-debugging-port=${cdpPort}`,
+        `--user-data-dir=${profileDir}`,
+        "--window-size=1440,900",
+        "about:blank",
+      ],
+      { stdio: ["ignore", "ignore", "pipe"] }
+    );
+    browserProc.stderr?.on("data", (buf) => {
+      if (lastStderr.length < 2000) lastStderr += buf.toString();
+    });
 
-  const browserProc = spawn(
-    browserPath,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--disable-dev-shm-usage",
-      "--no-first-run",
-      "--no-default-browser-check",
-      `--remote-debugging-port=${cdpPort}`,
-      `--user-data-dir=${profileDir}`,
-      "--window-size=1440,900",
-      "about:blank",
-    ],
-    { stdio: "ignore" }
-  );
-
-  let ws;
-  try {
-    let target;
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 60; i++) {
+      if (browserProc.exitCode !== null) break;
       try {
         const resp = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
         const pages = await resp.json();
@@ -227,7 +234,16 @@ async function runBrowserAndServerSuite(screenshotDir) {
       } catch {}
       await new Promise((r) => setTimeout(r, 200));
     }
-    assert.ok(target?.webSocketDebuggerUrl, "Failed to connect to browser CDP");
+    if (!target?.webSocketDebuggerUrl) {
+      try {
+        browserProc.kill();
+      } catch {}
+    }
+  }
+
+  let ws;
+  try {
+    assert.ok(target?.webSocketDebuggerUrl, `Failed to connect to browser CDP: ${lastStderr.slice(0, 400)}`);
 
     ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
