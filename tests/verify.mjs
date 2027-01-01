@@ -566,17 +566,41 @@ async function runBrowserAndServerSuite(screenshotDir) {
         if (!p.getState().selectedIds.includes('DAT6500009A')) p.toggleCourse('DAT6500009A');
         p.setMobileTab('browse');
         document.querySelector('[data-filter="im"]').click();
+        const cardRects = [...document.querySelectorAll('.card')].slice(0, 3).map(el => {
+          const r = el.getBoundingClientRect();
+          return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height) };
+        });
         return {
           overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
           tabbarVisible: getComputedStyle(document.getElementById('mobTabbar')).display === 'grid',
           bars: document.querySelectorAll('.card .g-bar').length,
+          cardRects,
         };
       })()`);
       assert.equal(mobBrowse.overflow, false, "Horizontal overflow on mobile browse tab");
       assert.equal(mobBrowse.tabbarVisible, true, "Mobile bottom tab bar must be visible at 390px");
       assert.ok(mobBrowse.bars >= 20, "Mobile cards should display visual grading bars");
+      assert.ok(
+        mobBrowse.cardRects[0].top <= 230,
+        `Option A regression: first mobile card pushed down too far (top=${mobBrowse.cardRects[0].top})`
+      );
+      assert.ok(
+        mobBrowse.cardRects[2] && mobBrowse.cardRects[2].top < 760,
+        `Option A regression: 3rd card should appear above tabbar, got ${JSON.stringify(mobBrowse.cardRects)}`
+      );
       await new Promise((r) => setTimeout(r, 200));
-      await snap("v6_mob_ios_dark_browse.png");
+      await snap("v7_mob_ios_dark_browse.png");
+
+      // Verify tapping an unselected mobile browse card opens the full Bottom Sheet
+      const browseCardSheet = await evalJs(`(() => {
+        document.querySelector('#browsePane .card').click();
+        const open = !document.getElementById('courseSheetBackdrop').classList.contains('hidden');
+        const hasLegend = !!document.querySelector('#sheetBody .g-legend');
+        document.getElementById('closeSheetBtn').click();
+        return { open, hasLegend };
+      })()`);
+      assert.equal(browseCardSheet.open, true, "Tapping a mobile course card should open bottom sheet");
+      assert.equal(browseCardSheet.hasLegend, true, "Course sheet should show grading color legend");
 
       // Mobile Tab 1: Timetable (all 5 days fit inside 390px, ZERO horizontal scroll!)
       const mobTT = await evalJs(`(() => {
@@ -586,17 +610,24 @@ async function runBrowserAndServerSuite(screenshotDir) {
           text: h.textContent.trim(),
           right: Math.round(h.getBoundingClientRect().right),
         }));
+        const sampleBlk = document.querySelector('#ttGrid .blk');
+        const blkR = sampleBlk.getBoundingClientRect();
+        const subR = sampleBlk.querySelector('.blk-sub').getBoundingClientRect();
         return {
           overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
           ttScrollOverflow: ttBox.scrollWidth > ttBox.clientWidth + 2,
           heads,
+          subNearBottom: blkR.bottom - subR.bottom <= 14,
+          borderLeftWidth: getComputedStyle(sampleBlk).borderLeftWidth,
         };
       })()`);
       assert.equal(mobTT.overflow, false, "Horizontal overflow on mobile timetable tab");
       assert.equal(mobTT.ttScrollOverflow, false, "Mobile 5-day timetable should fit inside 390px without horizontal scroll");
       assert.ok(mobTT.heads.every((h) => h.right <= 390), `Timetable header overflows 390px: ${JSON.stringify(mobTT.heads)}`);
+      assert.equal(mobTT.subNearBottom, true, "Option A regression: timetable room/teacher label should align to block bottom");
+      assert.equal(mobTT.borderLeftWidth, "0px", "Option A regression: use straight ::before accent bar instead of curved border-left");
       await new Promise((r) => setTimeout(r, 200));
-      await snap("v6_mob_ios_dark_timetable.png");
+      await snap("v7_mob_ios_dark_timetable.png");
 
       // Tap a timetable block -> verify iOS Bottom Sheet opens with grading bar & actions
       const sheetRes = await evalJs(`(() => {
@@ -612,7 +643,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
       assert.equal(sheetRes.title, "自然語言處理");
       assert.equal(sheetRes.hasBar, true, "Course bottom sheet should show visual grading bar");
       await new Promise((r) => setTimeout(r, 150));
-      await snap("v6_mob_ios_dark_sheet.png");
+      await snap("v7_mob_ios_dark_sheet.png");
 
       // Mobile Tab 3: Selected courses & code copy
       const mobSel = await evalJs(`(() => {
@@ -626,7 +657,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
       assert.ok(mobSel.cards >= 9, `Expected >=9 selected course cards, got ${mobSel.cards}`);
       assert.equal(Number(mobSel.badge), mobSel.cards);
       await new Promise((r) => setTimeout(r, 150));
-      await snap("v6_mob_ios_dark_selected.png");
+      await snap("v7_mob_ios_dark_selected.png");
 
       // Mobile Tab 4: Settings (Light mode preview too!)
       await evalJs(`(() => {
@@ -634,7 +665,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
         document.getElementById('mobThemeRow').click();
       })()`);
       await new Promise((r) => setTimeout(r, 220));
-      await snap("v6_mob_ios_light_settings.png");
+      await snap("v7_mob_ios_light_settings.png");
 
       // Also snap Light Mode Browse on mobile to verify light theme polish!
       await evalJs(`(() => {
@@ -643,7 +674,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
         document.getElementById('onlySweetBtn').click();
       })()`);
       await new Promise((r) => setTimeout(r, 180));
-      await snap("v6_mob_ios_light_browse.png");
+      await snap("v7_mob_ios_light_browse.png");
     }
 
     assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join("; ")}`);

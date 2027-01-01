@@ -37,8 +37,7 @@
         <div class="mob-head-row">
           <h2 class="mob-title">我的課表</h2>
           <div class="mob-head-actions">
-            <button id="mobCopyBtn" type="button" class="ios-pill-btn">複製代碼</button>
-            <button id="mobExportBtn" type="button" class="ios-pill-btn primary">匯出 PNG</button>
+            <button id="mobExportBtn" type="button" class="ios-pill-btn">匯出 PNG</button>
           </div>
         </div>
         <div class="mob-summary-card" id="mobSummaryCard">
@@ -82,7 +81,6 @@
           <h2 class="mob-title">找課</h2>
           <div class="mob-head-actions">
             <select id="mobSemSelect" class="ios-pill-select" aria-label="切換學期"></select>
-            <button id="mobCreditBadge" type="button" class="ios-pill-btn credit-jump" title="點擊查看課表">0/25</button>
           </div>
         </div>
       </div>
@@ -93,7 +91,7 @@
             <svg class="search-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="9" cy="9" r="6"></circle><path d="M13.8 13.8L17.5 17.5" stroke-linecap="round"></path>
             </svg>
-            <input id="searchInput" class="input search-input" type="search" placeholder="搜尋課名、老師、代碼、配分關鍵字..." />
+            <input id="searchInput" class="input search-input" type="search" placeholder="搜尋課名、老師、代碼..." />
           </div>
           <select id="sortSelect" class="select desktop-only-inline" title="依課程甜度、考試比例或名額排序">
             <option value="smart">綜合推薦（甜度＋少考＋名額）</option>
@@ -130,9 +128,19 @@
 
         <div class="filter-row">
           <div class="toggles">
-            <button id="onlySweetBtn" type="button" class="toggle-chip" title="只顯示有公開口碑「極甜／甜／中偏甜」的課">給分甜</button>
+            <button id="onlySweetBtn" type="button" class="toggle-chip" title="只顯示有公開口碑「極甜／甜／中偏甜」的課">只看給分甜</button>
             <button id="onlyNoExamBtn" type="button" class="toggle-chip" title="只顯示官方配分中「期中＋期末考 0%」的課">無期中期末</button>
             <button id="hideD1Btn" type="button" class="toggle-chip active" title="排除含早上 D1（08:10）的課">✓ 排除早八</button>
+            <select id="mobDaySelect" class="toggle-select mob-only-inline" aria-label="星期篩選">
+              <option value="all">星期：全週</option>
+              <option value="0">週一</option>
+              <option value="1">週二</option>
+              <option value="2">週三</option>
+              <option value="3">週四</option>
+              <option value="4">週五</option>
+              <option value="5">週六</option>
+              <option value="none">無時段</option>
+            </select>
             <button id="hideUnaddableBtn" type="button" class="toggle-chip active" title="隱藏系統「拒退拒加／可退拒加」、他系專題／導師時間與年級不符的課">✓ 排除不可加選</button>
             <button id="onlyOpenBtn" type="button" class="toggle-chip" title="只顯示系統外系名額 > 0 的課">外系有名額</button>
             <button id="noConflictBtn" type="button" class="toggle-chip" title="只顯示不與目前已選課表衝堂的課">不衝堂</button>
@@ -259,14 +267,10 @@
       <span>找課</span>
     </button>
     <button type="button" class="mob-tab" data-mob-nav="selected">
-      <span class="mob-tab-ico-wrap">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-          <path d="M9 11l3 3L22 4" stroke-linecap="round" stroke-linejoin="round"></path>
-          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" stroke-linecap="round"></path>
-        </svg>
-        <span id="mobSelCountBadge" class="mob-badge">0</span>
-      </span>
-      <span>已選</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+      <span>已選(<span id="mobSelCountBadge">0</span>)</span>
     </button>
     <button type="button" class="mob-tab" data-mob-nav="settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">

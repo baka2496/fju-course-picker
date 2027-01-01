@@ -740,10 +740,6 @@
     mobGe.className = geList.length > T.geMax ? 'err' : '';
     document.getElementById('mobLblGe').textContent = String(T.geMax);
 
-    const mobJump = document.getElementById('mobCreditBadge');
-    mobJump.textContent = `${totalCr}/${T.maxCr} 學分`;
-    mobJump.className = `ios-pill-btn credit-jump ${creditState}`;
-
     document.getElementById('mobSelCountBadge').textContent = String(allActive.length);
     const mobSelTot = document.getElementById('mobSelTotal');
     mobSelTot.textContent = `${totalCr} / ${T.maxCr} 學分（共 ${allActive.length} 門）`;
@@ -796,8 +792,12 @@
     const d1Btn = document.getElementById('hideD1Btn');
     d1Btn.classList.toggle('active', hideD1);
     d1Btn.textContent = hideD1 ? '✓ 排除早八' : '排除早八';
-    document.getElementById('onlySweetBtn').classList.toggle('active', onlySweet);
-    document.getElementById('onlyNoExamBtn').classList.toggle('active', onlyNoExam);
+    const sweetBtn = document.getElementById('onlySweetBtn');
+    sweetBtn.classList.toggle('active', onlySweet);
+    sweetBtn.textContent = onlySweet ? '✓ 只看給分甜' : '只看給分甜';
+    const noExamBtn = document.getElementById('onlyNoExamBtn');
+    noExamBtn.classList.toggle('active', onlyNoExam);
+    noExamBtn.textContent = onlyNoExam ? '✓ 無期中期末' : '無期中期末';
     document.getElementById('onlyOpenBtn').classList.toggle('active', onlyOpenExt);
     document.getElementById('noConflictBtn').classList.toggle('active', onlyNoConflict);
 
@@ -805,14 +805,18 @@
     document.getElementById('mobSortSelect').value = sortMode;
     document.getElementById('divSelect').value = divFilter;
     document.getElementById('mobDivSelect').value = divFilter;
+    document.getElementById('mobDaySelect').value = activeSlotFilter ? 'all' : dayFilter;
 
     const slotChip = document.getElementById('slotChip');
+    const statusStrip = slotChip.closest('.status-strip');
     if (activeSlotFilter) {
       const pObj = ALL_PERIODS[activeSlotFilter.periodIdx];
       slotChip.textContent = `時段篩選：週${DAYS[activeSlotFilter.day]} ${pObj.label} ×`;
       slotChip.classList.remove('hidden');
+      if (statusStrip) statusStrip.classList.add('has-slot');
     } else {
       slotChip.classList.add('hidden');
+      if (statusStrip) statusStrip.classList.remove('has-slot');
     }
 
     renderTimetable(allActive);
@@ -835,6 +839,7 @@
     const rowByPeriodIdx = new Map(periods.map((p, r) => [p.idx, r + 2]));
 
     const grid = document.getElementById('ttGrid');
+    grid.style.setProperty('--tt-rows', String(periods.length));
     grid.style.gridTemplateColumns = `56px repeat(${dayCount}, minmax(82px, 1fr))`;
     grid.style.gridTemplateRows = `28px repeat(${periods.length}, minmax(44px, 1fr))`;
     grid.innerHTML = '';
@@ -843,7 +848,7 @@
     corner.className = 'tt-head';
     corner.style.gridColumn = '1';
     corner.style.gridRow = '1';
-    corner.textContent = '節次';
+    corner.innerHTML = '<span class="tt-corner-txt">節次</span>';
     grid.appendChild(corner);
 
     for (let d = 0; d < dayCount; d++) {
@@ -854,7 +859,7 @@
       h.className = 'tt-head';
       h.style.gridColumn = String(d + 2);
       h.style.gridRow = '1';
-      h.innerHTML = `週${DAYS[d]} <span>${dc}</span>`;
+      h.innerHTML = `<span class="tt-day-prefix">週</span>${DAYS[d]}<span class="tt-day-cr"> ${dc}</span>`;
       grid.appendChild(h);
     }
 
@@ -924,16 +929,14 @@
           wrap.style.gridRow = `${startRow} / span ${rArr.length}`;
           wrap.innerHTML = `
             <div class="blk cat-${blockCls}" data-open-sheet="${escapeHtml(c.id)}" title="${escapeHtml(`${c.name}｜${c.code}｜${c.teacher}｜${c.room}`)}">
-              <div>
-                <div class="blk-top">
-                  <span class="blk-name">${escapeHtml(c.name)}</span>
-                  <span class="blk-btns">
-                    <button class="blk-x lock ${isLocked ? 'locked' : ''}" data-lock="${escapeHtml(c.id)}" title="${isLocked ? '解除鎖定' : '鎖定此課'}">${isLocked ? '🔒' : '🔓'}</button>
-                    ${isLocked ? '' : `<button class="blk-x" data-rm="${escapeHtml(c.id)}" title="移除">×</button>`}
-                  </span>
-                </div>
-                <div class="blk-sub">${escapeHtml(c.room !== '教室未定' ? c.room : c.teacher)}</div>
+              <div class="blk-top">
+                <span class="blk-name">${escapeHtml(c.name)}</span>
+                <span class="blk-btns">
+                  <button class="blk-x lock ${isLocked ? 'locked' : ''}" data-lock="${escapeHtml(c.id)}" title="${isLocked ? '解除鎖定' : '鎖定此課'}">${isLocked ? '🔒' : '🔓'}</button>
+                  ${isLocked ? '' : `<button class="blk-x" data-rm="${escapeHtml(c.id)}" title="移除">×</button>`}
+                </span>
               </div>
+              <div class="blk-sub">${escapeHtml(c.room !== '教室未定' ? c.room : c.teacher)}</div>
               <div class="blk-cr">
                 <span>${c.cr} 學分</span>
                 <span>${escapeHtml(c.kind === '不代入' ? '不代入' : c.deptName)}</span>
@@ -984,43 +987,86 @@
   function openCourseSheet(courseId) {
     const c = courseById.get(courseId);
     if (!c) return;
+    const checked = selectedIds.has(c.id);
     const isLocked = lockedIds.has(c.id);
+    const conflicts = !checked ? getConflicts(c) : [];
+    const hasLockedConflict = conflicts.some((o) => lockedIds.has(o.id));
+    const userNote = prefs.personalNotes[c.code] || '';
     const whatText = c.shortWhat || c.sylSummary || '官方大綱尚未上傳（未確認）';
     const gradeText = c.grading || c.shortGrade || '官方配分尚未填寫（未確認）';
     const sw = c.sweet || '未確認';
     const reviewText = c.review ? `【${sw}${c.load ? '・' + c.load : ''}】${c.review}（${c.reviewSrc || '公開評價'}）` : '尚無公開評價（未確認）';
 
+    const gBar = renderGradingBarHtml(c);
+    const gLegend = gBar
+      ? '<div class="g-legend"><span><i style="background:var(--g-exam)"></i>考試</span><span><i style="background:var(--g-report)"></i>報告/專題</span><span><i style="background:var(--g-work)"></i>作業/參與</span><span><i style="background:var(--g-other)"></i>其他</span></div>'
+      : '';
+
     document.getElementById('sheetTitle').textContent = c.name;
     document.getElementById('sheetSub').textContent = `${c.deptName} · ${c.teacher} · ${c.timeText} · ${c.room} · ${c.cr} 學分`;
     document.getElementById('sheetBody').innerHTML = `
-      <div><b>選課代碼：</b><span class="mono">${escapeHtml(c.code)}</span>（${escapeHtml(c.kind)}）</div>
-      ${renderGradingBarHtml(c)}
+      <div><b>選課代碼：</b><span class="mono">${escapeHtml(c.code)}</span>（${escapeHtml(c.kind)}｜名額 ${c.cap}／外系 ${c.extCap}）</div>
+      ${gBar}${gLegend}
       <div><b>在幹嘛：</b>${escapeHtml(whatText)}</div>
       <div><b>配分：</b>${escapeHtml(gradeText)}</div>
       <div><b>老師給分：</b>${escapeHtml(reviewText)}</div>
-      ${c.gradingExplain ? `<div><b>評量說明：</b>${escapeHtml(c.gradingExplain)}</div>` : ''}
-    `;
-    document.getElementById('sheetActions').innerHTML = `
-      <button type="button" class="ios-cta" id="sheetCopyBtn">複製代碼</button>
-      <button type="button" class="ios-cta" id="sheetLockBtn">${isLocked ? '🔓 解除鎖定' : '🔒 鎖定此課'}</button>
       ${
-        isLocked
-          ? ''
-          : '<button type="button" class="ios-cta danger" id="sheetRmBtn" style="grid-column:1/-1">從課表移除</button>'
+        conflicts.length
+          ? `<div class="c-swap" style="margin-top:0">${
+              hasLockedConflict
+                ? `⛔ 與已鎖定必修「${escapeHtml(conflicts.filter((x) => lockedIds.has(x.id)).map((x) => x.name).join('、'))}」衝堂`
+                : `↺ 加入將自動換掉「${escapeHtml(conflicts.map((x) => x.name).join('、'))}」`
+            }</div>`
+          : ''
       }
+      ${c.sylFull ? `<div><b>課程目標：</b>${escapeHtml(c.sylFull)}</div>` : ''}
+      ${c.gradingExplain ? `<div><b>評量說明：</b>${escapeHtml(c.gradingExplain)}</div>` : ''}
+      ${c.norms ? `<div><b>課堂規範：</b>${escapeHtml(c.norms)}</div>` : ''}
+      <input type="text" id="sheetNoteInput" class="note-input" value="${escapeHtml(userNote)}" placeholder="寫一筆個人筆記（自動儲存在本機瀏覽器）..." />
     `;
-    document.getElementById('sheetCopyBtn').onclick = () => copyText(c.code, `已複製代碼 ${c.code}`);
-    document.getElementById('sheetLockBtn').onclick = () => {
-      toggleLock(c.id);
-      openCourseSheet(c.id);
+    document.getElementById('sheetNoteInput').onchange = (e) => {
+      const val = e.target.value.trim();
+      if (val) prefs.personalNotes[c.code] = val;
+      else delete prefs.personalNotes[c.code];
+      savePrefs();
+      render();
+      showToast('已儲存個人筆記');
     };
-    const rmBtn = document.getElementById('sheetRmBtn');
-    if (rmBtn) {
-      rmBtn.onclick = () => {
+
+    if (checked) {
+      document.getElementById('sheetActions').innerHTML = `
+        <button type="button" class="ios-cta" id="sheetCopyBtn">複製代碼</button>
+        <button type="button" class="ios-cta" id="sheetLockBtn">${isLocked ? '🔓 解除鎖定' : '🔒 鎖定此課'}</button>
+        ${
+          isLocked
+            ? ''
+            : '<button type="button" class="ios-cta danger" id="sheetRmBtn" style="grid-column:1/-1">從課表移除</button>'
+        }
+      `;
+      document.getElementById('sheetLockBtn').onclick = () => {
+        toggleLock(c.id);
+        openCourseSheet(c.id);
+      };
+      const rmBtn = document.getElementById('sheetRmBtn');
+      if (rmBtn) {
+        rmBtn.onclick = () => {
+          toggleCourse(c.id);
+          closeCourseSheet();
+        };
+      }
+    } else {
+      document.getElementById('sheetActions').innerHTML = `
+        <button type="button" class="ios-cta" id="sheetCopyBtn">複製代碼</button>
+        <button type="button" class="ios-cta primary" id="sheetAddBtn" ${hasLockedConflict ? 'disabled' : ''}>${
+          conflicts.length && !hasLockedConflict ? '加入並換課' : '加入課表'
+        }</button>
+      `;
+      document.getElementById('sheetAddBtn').onclick = () => {
         toggleCourse(c.id);
         closeCourseSheet();
       };
     }
+    document.getElementById('sheetCopyBtn').onclick = () => copyText(c.code, `已複製代碼 ${c.code}`);
     document.getElementById('courseSheetBackdrop').classList.remove('hidden');
   }
 
@@ -1197,15 +1243,19 @@
         gradeText = '尚未同步官方配分（未確認）';
       }
 
-      let reviewText = '尚無公開評價（未確認）';
+      let reviewPrefix = '';
+      let reviewBody = '尚無公開評價（未確認）';
       let reviewCls = '';
       if (c.review) {
         const loadPart = c.load && c.load !== '未確認' ? `・${c.load}` : '';
         const srcPart = c.reviewSrc ? `（${c.reviewSrc}）` : '';
-        reviewText = `【${sw}${loadPart}】${c.review}${srcPart}`;
+        reviewPrefix = `【${sw}${loadPart}】`;
+        reviewBody = `${c.review}${srcPart}`;
         if (sw === '極甜' || sw === '甜' || sw === '中偏甜') reviewCls = 'rev-high';
         else if (sw === '偏硬') reviewCls = 'rev-hard';
       }
+
+      const dupCatCls = !searchQuery.trim() && !activeSlotFilter && cat === activeCat && cat !== 'ge' ? ' tag-cat-dup' : '';
 
       const card = document.createElement('div');
       card.className = `card ${checked ? 'checked' : ''}`;
@@ -1213,19 +1263,19 @@
         <div class="card-head">
           <div class="c-title-col">
             <div class="c-name">${escapeHtml(c.name)}</div>
-            <div class="c-meta">${escapeHtml(c.deptName)} · ${escapeHtml(c.teacher)} · ${escapeHtml(c.timeText)} · ${escapeHtml(c.room)} · ${c.cr} 學分</div>
+            <div class="c-meta"><span class="c-meta-dept">${escapeHtml(c.deptName)} · </span>${escapeHtml(c.teacher)} · ${escapeHtml(c.timeText)} · ${escapeHtml(c.room)} · ${c.cr}學分</div>
           </div>
           <button type="button" class="ios-add-btn ${checked ? 'checked' : ''}" data-toggle-id="${escapeHtml(c.id)}" ${isLocked ? 'disabled title="已鎖定必修"' : `title="${checked ? '從課表移除' : '加入課表'}"`} aria-pressed="${checked ? 'true' : 'false'}">${checked ? '✓' : '＋'}</button>
         </div>
         <div class="c-badges">
-          <span class="tag ${tg.cls}">${tg.text}${escapeHtml(geTagExtra)}</span>
-          ${sweetBadge}${examBadge}<span class="seat-pill ${seatCls}">${escapeHtml(seatLabel)}</span>${kindBadge}${dkBadge}${termBadge}${langBadge}${passedBadge}
+          <span class="tag ${tg.cls}${dupCatCls}">${tg.text}${escapeHtml(geTagExtra)}</span>
+          ${sweetBadge}${examBadge}${langBadge}<span class="seat-pill ${seatCls}">${escapeHtml(seatLabel)}</span>${kindBadge}${dkBadge}${termBadge}${passedBadge}
         </div>
         ${renderGradingBarHtml(c)}
         <div class="c-brief">
           <div class="c-brief-row"><b>在幹嘛：</b><span>${escapeHtml(whatText)}</span></div>
           <div class="c-brief-row"><b>配分：</b><span class="${gradeHasOfficial ? 'grade-strong' : ''}">${escapeHtml(gradeText)}</span></div>
-          <div class="c-brief-row"><b>老師給分：</b><span class="${reviewCls}">${escapeHtml(reviewText)}</span></div>
+          <div class="c-brief-row"><b class="lbl-desk">老師給分：</b><b class="lbl-mob">口碑：</b><span class="${reviewCls}">${reviewPrefix ? `<span class="rev-prefix">${escapeHtml(reviewPrefix)}</span>` : ''}${escapeHtml(reviewBody)}</span></div>
           ${userNote ? `<div class="c-brief-row"><b>我的筆記：</b><span>${escapeHtml(userNote)}</span></div>` : ''}
         </div>
         ${
@@ -1262,7 +1312,15 @@
           </div>
         </details>`;
 
-      card.querySelector('[data-toggle-id]').onclick = () => toggleCourse(c.id);
+      card.onclick = (e) => {
+        if (!isMobileViewport()) return;
+        if (e.target.closest('button, a, input, details')) return;
+        openCourseSheet(c.id);
+      };
+      card.querySelector('[data-toggle-id]').onclick = (e) => {
+        e.stopPropagation();
+        toggleCourse(c.id);
+      };
       card.querySelector('[data-copy-code]').onclick = () => copyText(c.code, `已複製代碼 ${c.code}`);
       card.querySelector('[data-note-code]').onchange = (e) => {
         const val = e.target.value.trim();
@@ -1597,7 +1655,6 @@
     document.getElementById('mobThemeRow').onclick = toggleTheme;
 
     document.getElementById('copyAllBtn').onclick = copyAllCodes;
-    document.getElementById('mobCopyBtn').onclick = copyAllCodes;
     document.getElementById('mobSelCopyBtn').onclick = copyAllCodes;
 
     document.getElementById('exportPngBtn').onclick = exportPng;
@@ -1623,9 +1680,15 @@
     document.querySelectorAll('#mobTabbar .mob-tab').forEach((b) => {
       b.onclick = () => setMobileTab(b.dataset.mobNav);
     });
-    document.getElementById('mobCreditBadge').onclick = () => setMobileTab('timetable');
     document.getElementById('mobOpenSyncBtn').onclick = openSyncModal;
     document.getElementById('mobOpenPrefsBtn').onclick = openSettingsModal;
+    document.getElementById('mobDaySelect').onchange = (e) => {
+      activeSlotFilter = null;
+      dayFilter = e.target.value;
+      visibleLimit = PAGE_CHUNK;
+      document.getElementById('rightScroll').scrollTop = 0;
+      render();
+    };
 
     // Course Bottom Sheet close
     document.getElementById('closeSheetBtn').onclick = closeCourseSheet;
