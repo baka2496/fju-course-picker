@@ -429,15 +429,89 @@
     render();
   }
 
+  const NON_MAJOR_DPTS = new Set([
+    'NT', 'PT', 'ST', 'DT', 'FT', 'CT', 'AT', 'LT', 'ET', 'YT',
+    'SG', 'CG', 'DG', 'FG', 'TG',
+  ]);
+  const AUTO_SIBLING_DPTS = {
+    '1R': ['56'],        // 物理電物 <-> 光電
+    '56': ['1R'],        // 光電 <-> 物理電物
+    '55': ['1R', '56'],  // 物理 <-> 物理電物、光電
+    '46': ['48', '69'],  // 織品設計 <-> 服飾行銷、服飾組
+    '48': ['46', '69'],
+    '69': ['46', '48'],
+    '16': ['17', '18'],  // 體育學組 <-> 競技組、運管組
+    '17': ['16', '18'],
+    '18': ['16', '17'],
+    '31': ['1B'],        // 應數 <-> 資數組
+    '1B': ['31'],
+    '66': ['67', '68'],  // 法律 <-> 財法、學法
+    '67': ['66', '68'],
+    '68': ['66', '67'],
+  };
+  let deptLabelMap = new Map();
+  let majorDeptChoices = [];
+  let draftSiblingDpts = [];
+
+  function getDeptDisplayName(code) {
+    return deptLabelMap.get(code) || code;
+  }
+
   function populateDepartmentSelects(semData) {
+    const allDepts = semData.departments || [];
+    deptLabelMap = new Map(allDepts.map((d) => [d.dpt, d.label]));
+    majorDeptChoices = allDepts.filter((d) => !NON_MAJOR_DPTS.has(d.dpt));
     const prefMajorSel = document.getElementById('prefMajorDpt');
-    prefMajorSel.innerHTML = (semData.departments || [])
-      .map((d) => `<option value="${escapeHtml(d.dpt)}">${escapeHtml(d.dpt)} ${escapeHtml(d.label)}</option>`)
+    prefMajorSel.innerHTML = majorDeptChoices
+      .map((d) => `<option value="${escapeHtml(d.dpt)}">${escapeHtml(d.label)}</option>`)
       .join('');
-    if (semData.departments.some((d) => d.dpt === prefs.majorDpt)) {
+    if (majorDeptChoices.some((d) => d.dpt === prefs.majorDpt)) {
       prefMajorSel.value = prefs.majorDpt;
     }
     syncCustomSelects();
+  }
+
+  function renderSiblingChips() {
+    const box = document.getElementById('siblingChipsBox');
+    if (!box) return;
+    const chipsHtml = draftSiblingDpts
+      .map(
+        (code) =>
+          `<span class="sib-chip" data-sib-code="${escapeHtml(code)}">${escapeHtml(getDeptDisplayName(code))}<button type="button" class="sib-chip-x" data-rm-sib="${escapeHtml(code)}" aria-label="移除 ${escapeHtml(getDeptDisplayName(code))}">×</button></span>`
+      )
+      .join('');
+    box.innerHTML = `${chipsHtml}<button type="button" id="addSiblingDptBtn" class="sib-add-btn">＋ 新增他組</button>`;
+    box.querySelectorAll('[data-rm-sib]').forEach((b) => {
+      b.onclick = () => {
+        draftSiblingDpts = draftSiblingDpts.filter((c) => c !== b.dataset.rmSib);
+        renderSiblingChips();
+      };
+    });
+    const addBtn = document.getElementById('addSiblingDptBtn');
+    if (addBtn) {
+      addBtn.onclick = (e) => {
+        e.stopPropagation();
+        openSiblingDeptPicker(addBtn);
+      };
+    }
+  }
+
+  function openSiblingDeptPicker(triggerBtn) {
+    const majorNow = document.getElementById('prefMajorDpt').value;
+    const available = majorDeptChoices.filter((d) => d.dpt !== majorNow && !draftSiblingDpts.includes(d.dpt));
+    openCustomOptionsPicker({
+      triggerBtn,
+      title: '新增同系他組（算本系選修）',
+      options: available.map((d) => ({ value: d.dpt, label: d.label })),
+      selectedValue: '',
+      showSearch: true,
+      onSelect: (code) => {
+        if (code && !draftSiblingDpts.includes(code)) {
+          draftSiblingDpts.push(code);
+          renderSiblingChips();
+        }
+      },
+    });
   }
 
   function renderSemSelects() {
@@ -552,10 +626,13 @@
 
   function renderPickerOptions(filterText = '') {
     if (!activePicker) return;
-    const { sel } = activePicker;
     const q = filterText.trim().toLowerCase();
     const box = document.getElementById('pickerOptions');
-    const items = [...sel.options].filter((o) => !q || o.textContent.toLowerCase().includes(q));
+    const sourceOpts = activePicker.sel
+      ? [...activePicker.sel.options].map((o) => ({ value: o.value, label: o.textContent }))
+      : activePicker.options || [];
+    const currentVal = activePicker.sel ? activePicker.sel.value : activePicker.selectedValue || '';
+    const items = sourceOpts.filter((o) => !q || o.label.toLowerCase().includes(q));
     if (!items.length) {
       box.innerHTML = '<div class="picker-empty">沒有符合的選項</div>';
       return;
@@ -564,20 +641,39 @@
       '<svg class="picker-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.2 3.2L12.8 4.8"/></svg>';
     box.innerHTML = items
       .map((o) => {
-        const isSel = o.value === sel.value;
-        return `<button type="button" class="picker-opt ${isSel ? 'selected' : ''}" role="option" aria-selected="${isSel ? 'true' : 'false'}" data-opt-val="${escapeHtml(o.value)}"><span>${escapeHtml(o.textContent)}</span>${checkSvg}</button>`;
+        const isSel = o.value === currentVal;
+        return `<button type="button" class="picker-opt ${isSel ? 'selected' : ''}" role="option" aria-selected="${isSel ? 'true' : 'false'}" data-opt-val="${escapeHtml(o.value)}"><span>${escapeHtml(o.label)}</span>${checkSvg}</button>`;
       })
       .join('');
     box.querySelectorAll('.picker-opt').forEach((optBtn) => {
       optBtn.onclick = () => {
         const nextVal = optBtn.dataset.optVal;
-        const changed = sel.value !== nextVal;
-        sel.value = nextVal;
-        syncCustomSelects();
+        const curPicker = activePicker;
         closeSelectPicker();
-        if (changed) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        if (curPicker.sel) {
+          const changed = curPicker.sel.value !== nextVal;
+          curPicker.sel.value = nextVal;
+          syncCustomSelects();
+          if (changed) curPicker.sel.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (curPicker.onSelect) {
+          curPicker.onSelect(nextVal);
+        }
       };
     });
+  }
+
+  function openCustomOptionsPicker({ triggerBtn, title, options, selectedValue = '', showSearch = false, onSelect }) {
+    if (activePicker) closeSelectPicker();
+    activePicker = { sel: null, btn: triggerBtn, options, selectedValue, onSelect };
+    triggerBtn.setAttribute('aria-expanded', 'true');
+    document.getElementById('pickerTitle').textContent = title || '選擇項目';
+    const searchWrap = document.getElementById('pickerSearchWrap');
+    const searchInput = document.getElementById('pickerSearchInput');
+    searchWrap.classList.toggle('hidden', !(showSearch || options.length > 12));
+    searchInput.value = '';
+    renderPickerOptions('');
+    document.getElementById('pickerBackdrop').classList.remove('hidden');
+    positionPickerPanel();
   }
 
   function positionPickerPanel() {
@@ -1751,7 +1847,8 @@
   function openSettingsModal() {
     document.getElementById('prefMajorDpt').value = prefs.majorDpt;
     document.getElementById('prefGrade').value = String(prefs.grade);
-    document.getElementById('prefSiblingDpts').value = (prefs.siblingDpts || []).join(',');
+    draftSiblingDpts = [...(prefs.siblingDpts || [])].filter((c) => c && c !== prefs.majorDpt);
+    renderSiblingChips();
     document.getElementById('prefMaxCr').value = String(prefs.targets.maxCr);
     document.getElementById('prefMinCr').value = String(prefs.targets.minCr);
     document.getElementById('prefDeptGoal').value = String(prefs.targets.deptGoal);
@@ -2031,14 +2128,17 @@
       }
     };
 
+    document.getElementById('prefMajorDpt').onchange = (e) => {
+      const nextMajor = e.target.value;
+      const autoSibs = (AUTO_SIBLING_DPTS[nextMajor] || []).filter((c) => deptLabelMap.has(c));
+      draftSiblingDpts = [...autoSibs];
+      renderSiblingChips();
+    };
+
     document.getElementById('savePrefsBtn').onclick = () => {
       prefs.majorDpt = document.getElementById('prefMajorDpt').value;
       prefs.grade = Number(document.getElementById('prefGrade').value) || 3;
-      prefs.siblingDpts = document
-        .getElementById('prefSiblingDpts')
-        .value.split(/[,，\s]+/)
-        .map((s) => s.trim().toUpperCase())
-        .filter(Boolean);
+      prefs.siblingDpts = draftSiblingDpts.filter((c) => c && c !== prefs.majorDpt);
       prefs.targets = {
         maxCr: Number(document.getElementById('prefMaxCr').value) || 25,
         minCr: Number(document.getElementById('prefMinCr').value) || 12,

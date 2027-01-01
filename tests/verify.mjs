@@ -504,6 +504,45 @@ async function runBrowserAndServerSuite(screenshotDir) {
     await new Promise((r) => setTimeout(r, 150));
     await snap("v3_settings_sis_modal.png");
 
+    // Test human-friendly Chinese department & sibling chips (no raw department code input like "56")
+    const sibCheck = await evalJs(`(() => {
+      const noRawInput = !document.getElementById('prefSiblingDpts');
+      const majorLabel = document.querySelector('.apple-select-btn[data-for-select="prefMajorDpt"] .apple-select-label').textContent.trim();
+      const initChips = [...document.querySelectorAll('#siblingChipsBox .sib-chip')].map(el => el.dataset.sibCode + ':' + el.textContent.replace('×','').trim());
+
+      // Test adding a sibling via Chinese search picker
+      document.getElementById('addSiblingDptBtn').click();
+      const inp = document.getElementById('pickerSearchInput');
+      inp.value = '物理';
+      inp.dispatchEvent(new Event('input'));
+      const phyOpt = [...document.querySelectorAll('#pickerOptions .picker-opt')].find(b => b.dataset.optVal === '55');
+      phyOpt.click();
+      const afterAdd = [...document.querySelectorAll('#siblingChipsBox .sib-chip')].map(el => el.dataset.sibCode);
+      // Remove added chip
+      document.querySelector('#siblingChipsBox [data-rm-sib="55"]').click();
+      const afterRm = [...document.querySelectorAll('#siblingChipsBox .sib-chip')].map(el => el.dataset.sibCode);
+
+      // Test auto-pairing when changing major to 織品設計 (46) -> auto fills 服飾行銷 (48) & 服飾組 (69), then restore 1R
+      const majorSel = document.getElementById('prefMajorDpt');
+      majorSel.value = '46';
+      majorSel.dispatchEvent(new Event('change', { bubbles: true }));
+      const autoTextiles = [...document.querySelectorAll('#siblingChipsBox .sib-chip')].map(el => el.textContent.replace('×','').trim());
+      majorSel.value = '1R';
+      majorSel.dispatchEvent(new Event('change', { bubbles: true }));
+      const restored = [...document.querySelectorAll('#siblingChipsBox .sib-chip')].map(el => el.textContent.replace('×','').trim());
+
+      return { noRawInput, majorLabel, initChips, afterAdd, afterRm, autoTextiles, restored };
+    })()`);
+    assert.equal(sibCheck.noRawInput, true, "Raw sibling department code text input should be replaced by Chinese chip picker");
+    assert.equal(sibCheck.majorLabel, "物理電物", `Major label should be plain Chinese without code prefix, got ${sibCheck.majorLabel}`);
+    assert.deepEqual(sibCheck.initChips, ["56:光電"], `Expected Chinese 光電 chip, got ${JSON.stringify(sibCheck.initChips)}`);
+    assert.deepEqual(sibCheck.afterAdd, ["56", "55"]);
+    assert.deepEqual(sibCheck.afterRm, ["56"]);
+    assert.deepEqual(sibCheck.autoTextiles, ["服飾行銷", "服飾組"]);
+    assert.deepEqual(sibCheck.restored, ["光電"]);
+    await new Promise((r) => setTimeout(r, 150));
+    await snap("v11_desktop_settings_chips.png");
+
     // Test searchable department dropdown (#prefMajorDpt, 70+ items) inside Settings modal
     const dptPickerRes = await evalJs(`(() => {
       document.querySelector('.apple-select-btn[data-for-select="prefMajorDpt"]').click();
@@ -823,6 +862,18 @@ async function runBrowserAndServerSuite(screenshotDir) {
       assert.ok(mobSetSem.opts.some(t => t.includes("115-2")) && mobSetSem.opts.some(t => t.includes("115-1")));
       await new Promise((r) => setTimeout(r, 150));
       await snap("v10_mob_settings_sem_picker.png");
+
+      // Also snap Mobile Settings Preferences Modal showing Chinese sibling chips
+      await evalJs(`(() => {
+        document.getElementById('pickerCloseBtn').click();
+        document.getElementById('mobOpenPrefsBtn').click();
+      })()`);
+      await new Promise((r) => setTimeout(r, 150));
+      await snap("v11_mob_settings_chips.png");
+      await evalJs(`(() => {
+        document.querySelector('[data-close-modal="settingsModal"]').click();
+        document.querySelector('.apple-select-btn[data-for-select="mobSettingsSemSelect"]').click();
+      })()`);
 
       // Pick 115-1 directly through the custom bottom sheet, verify semester switched, then switch back to 115-2!
       const switchedBySheet = await evalJs(`(async () => {

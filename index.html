@@ -307,7 +307,7 @@
       </div>
 
       <div class="modal-sec">
-        <h3>資料庫已收錄學期（SQLite <code class="mono">data/courses.db</code>）</h3>
+        <h3>已收錄學期課表</h3>
         <div id="semListBox" class="sem-list"></div>
       </div>
 
@@ -347,7 +347,7 @@
   <div id="settingsModal" class="modal-backdrop hidden">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-head">
-        <h2 id="settingsModalTitle">個人設定與 FJU-SIS-MCP 串接</h2>
+        <h2 id="settingsModalTitle">個人設定與已修課程匯入</h2>
         <button type="button" class="btn" data-close-modal="settingsModal">關閉</button>
       </div>
 
@@ -367,10 +367,11 @@
               <option value="4">四年級</option>
             </select>
           </label>
-          <label class="field">
-            <b>同系跨組系所代碼（逗號分隔，可留空）</b>
-            <input id="prefSiblingDpts" class="input" type="text" placeholder="例如 56（光電組）" />
-          </label>
+          <div class="field field-full">
+            <b>同系他組（也算本系選修・可不選）</b>
+            <div id="siblingChipsBox" class="sibling-chips"></div>
+            <span class="field-hint">切換主修系所時會自動帶入常見同系分組，也可按「＋ 新增他組」用中文搜尋系名</span>
+          </div>
           <label class="field">
             <b>本學期學分上限</b>
             <input id="prefMaxCr" class="input" type="number" min="9" max="32" />
@@ -398,9 +399,9 @@
       </div>
 
       <div class="modal-sec">
-        <h3>串接 FJU-SIS-MCP：匯入已修過課程（只存在本機瀏覽器）</h3>
+        <h3>匯入已修過課程（避開重修・只存這台裝置）</h3>
         <div style="font-size:12px;color:var(--muted)">
-          匯入後，課表與清單會自動標記「已修過」避免重複選課。資料僅存於你的瀏覽器 <code class="mono">localStorage</code>，絕不會寫入程式碼或上傳。
+          若有使用 FJU-SIS-MCP，可貼上 <code class="mono">fjusis grades --json</code> 輸出，課表會自動標記「已修過」避免重複選課；資料只存在瀏覽器本機，不會上傳。
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <span id="passedSummary" style="font-size:12px;font-weight:700">尚未匯入已修課程</span>
