@@ -676,6 +676,140 @@ async function runBrowserAndServerSuite(screenshotDir) {
       })()`);
       await new Promise((r) => setTimeout(r, 180));
       await snap("v7_mob_ios_light_browse.png");
+
+      // === iOS Touch Emulation + Dynamic Island (59px) & Home Indicator (34px) Safe-Area + iPhone SE (375px) ===
+      await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 393,
+        height: 852,
+        deviceScaleFactor: 3,
+        mobile: true,
+      });
+      await evalJs(`(() => {
+        if (!document.body.classList.contains('dark')) document.getElementById('mobThemeRow').click();
+        document.documentElement.style.setProperty('--safe-top', '59px');
+        document.documentElement.style.setProperty('--safe-bottom', '34px');
+        document.querySelector('[data-mob-nav="browse"]').click();
+        document.querySelector('[data-filter="im"]').click();
+        document.getElementById('onlySweetBtn').click(); // turn off sweet filter to show full list
+        document.getElementById('rightScroll').scrollTop = 0;
+        document.querySelector('#browsePane .toggles').scrollLeft = 0;
+      })()`);
+      await new Promise((r) => setTimeout(r, 200));
+
+      // Verify iOS Safari CSS protections + real Dynamic Island / Home Indicator geometry!
+      const iosAudit = await evalJs(`(() => {
+        const search = document.getElementById('searchInput');
+        const semSel = document.getElementById('mobSemSelect');
+        const title = document.querySelector('#browsePane .mob-title');
+        const tabbar = document.getElementById('mobTabbar');
+        const split = document.querySelector('.split');
+        const scroller = document.getElementById('rightScroll');
+        const firstTab = document.querySelector('#mobTabbar .mob-tab');
+        return {
+          searchFontPx: parseFloat(getComputedStyle(search).fontSize),
+          semAppearance: getComputedStyle(semSel).appearance || getComputedStyle(semSel).webkitAppearance,
+          touchAction: getComputedStyle(firstTab).touchAction,
+          overscrollY: getComputedStyle(scroller).overscrollBehaviorY,
+          titleTop: Math.round(title.getBoundingClientRect().top),
+          tabbarHeight: Math.round(tabbar.getBoundingClientRect().height),
+          tabbarPadBottom: parseFloat(getComputedStyle(tabbar).paddingBottom),
+          splitBottomGap: Math.round(window.innerHeight - split.getBoundingClientRect().bottom),
+          scrollOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+        };
+      })()`);
+      assert.ok(iosAudit.searchFontPx >= 16, `iOS Safari auto-zoom risk: search font-size is ${iosAudit.searchFontPx}px (<16px)`);
+      assert.equal(iosAudit.semAppearance, "none", `Expected appearance:none on mobile select, got ${iosAudit.semAppearance}`);
+      assert.equal(iosAudit.touchAction, "manipulation", "Expected touch-action:manipulation to prevent iOS 300ms delay");
+      assert.equal(iosAudit.overscrollY, "contain", "Expected overscroll-behavior-y:contain on mobile scroller");
+      assert.ok(iosAudit.titleTop >= 65, `Dynamic Island overlap! Title top=${iosAudit.titleTop}px (<59px notch)`);
+      assert.ok(iosAudit.tabbarPadBottom >= 40, `Home Indicator overlap! Tabbar padBottom=${iosAudit.tabbarPadBottom}px`);
+      assert.equal(iosAudit.scrollOverflow, false, "Horizontal overflow on iPhone 15 Pro (393x852)");
+      await snap("v8_iphone15pro_safearea_browse.png");
+
+      // Real finger touch drag (touchStart -> touchMove -> touchEnd) on vertical course list + horizontal filter strip
+      const touchSwipe = async (x1, y1, x2, y2, steps = 14) => {
+        await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x1, y: y1, id: 1 }] });
+        for (let s = 1; s <= steps; s++) {
+          const x = Math.round(x1 + ((x2 - x1) * s) / steps);
+          const y = Math.round(y1 + ((y2 - y1) * s) / steps);
+          await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+
+      await touchSwipe(196, 620, 196, 280);
+      await new Promise((r) => setTimeout(r, 250));
+      const vTouch = await evalJs(`({
+        scrollTop: document.getElementById('rightScroll').scrollTop,
+        sheetOpen: !document.getElementById('courseSheetBackdrop').classList.contains('hidden'),
+      })`);
+      assert.ok(vTouch.scrollTop >= 180, `Real touch vertical scroll failed (scrollTop=${vTouch.scrollTop})`);
+      assert.equal(vTouch.sheetOpen, false, "Swiping course list must not accidentally trigger card bottom sheet");
+
+      const chipRowCenter = await evalJs(`(() => {
+        const r = document.querySelector('#browsePane .toggles').getBoundingClientRect();
+        return { x: Math.round(r.left + r.width * 0.8), y: Math.round(r.top + r.height / 2) };
+      })()`);
+      await touchSwipe(chipRowCenter.x, chipRowCenter.y, Math.max(24, chipRowCenter.x - 220), chipRowCenter.y, 12);
+      await new Promise((r) => setTimeout(r, 200));
+      const hScrolled = await evalJs(`document.querySelector('#browsePane .toggles').scrollLeft`);
+      assert.ok(hScrolled >= 40, `Real touch horizontal filter scroll failed (scrollLeft=${hScrolled})`);
+
+      // Check iPhone 15 Pro Timetable + Bottom Sheet with 59px/34px safe areas
+      const safeTT = await evalJs(`(() => {
+        document.querySelector('[data-mob-nav="timetable"]').click();
+        const title = document.querySelector('#timetablePane .mob-title');
+        const ttBox = document.querySelector('#timetablePane .tt-box');
+        const tabbar = document.getElementById('mobTabbar');
+        return {
+          titleTop: Math.round(title.getBoundingClientRect().top),
+          ttOverflow: ttBox.scrollWidth > ttBox.clientWidth + 2,
+          ttBottom: Math.round(ttBox.getBoundingClientRect().bottom),
+          tabbarTop: Math.round(tabbar.getBoundingClientRect().top),
+        };
+      })()`);
+      assert.ok(safeTT.titleTop >= 65, `Timetable title overlaps Dynamic Island (top=${safeTT.titleTop})`);
+      assert.equal(safeTT.ttOverflow, false, "Timetable overflows horizontally on iPhone 15 Pro");
+      await new Promise((r) => setTimeout(r, 150));
+      await snap("v8_iphone15pro_safearea_timetable.png");
+
+      const safeSheet = await evalJs(`(() => {
+        document.querySelector('.blk[data-open-sheet="D740311885"]').click();
+        const sh = document.querySelector('.ios-sheet');
+        return { padBottom: parseFloat(getComputedStyle(sh).paddingBottom) };
+      })()`);
+      assert.ok(safeSheet.padBottom >= 50, `Bottom sheet ignores 34px Home Indicator (padBottom=${safeSheet.padBottom})`);
+      await new Promise((r) => setTimeout(r, 150));
+      await snap("v8_iphone15pro_safearea_sheet.png");
+
+      // Smallest modern iPhone SE (375x667) stress test (0px safe-area, tight screen!)
+      await evalJs(`(() => {
+        document.getElementById('closeSheetBtn').click();
+        document.documentElement.style.setProperty('--safe-top', '0px');
+        document.documentElement.style.setProperty('--safe-bottom', '0px');
+      })()`);
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 375,
+        height: 667,
+        deviceScaleFactor: 2,
+        mobile: true,
+      });
+      await new Promise((r) => setTimeout(r, 200));
+      const seCheck = await evalJs(`(() => {
+        const ttBox = document.querySelector('#timetablePane .tt-box');
+        const heads = [...document.querySelectorAll('#ttGrid .tt-head')].map(h => Math.round(h.getBoundingClientRect().right));
+        return {
+          docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+          ttOverflow: ttBox.scrollWidth > ttBox.clientWidth + 2,
+          maxHeadRight: Math.max(...heads),
+        };
+      })()`);
+      assert.equal(seCheck.docOverflow, false, "Horizontal overflow on iPhone SE (375x667)");
+      assert.equal(seCheck.ttOverflow, false, "Timetable horizontal overflow on iPhone SE (375x667)");
+      assert.ok(seCheck.maxHeadRight <= 375, `Timetable header exceeds 375px on iPhone SE (${seCheck.maxHeadRight})`);
+      await snap("v8_iphonese_375_timetable.png");
     }
 
     assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join("; ")}`);

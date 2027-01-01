@@ -33,6 +33,10 @@
   --c-ge: #34c759;
   --c-other: #ff2d55;
 
+  /* Safe-area tokens (auto-read real hardware iPhone Dynamic Island & Home Indicator) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
   /* Grading Bar Segment Colors */
   --g-exam: #ff453a;
   --g-report: #0a84ff;
@@ -73,6 +77,7 @@ body.dark {
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+button, a, select, .card, .blk { touch-action: manipulation; }
 html, body { height: 100%; }
 body {
   background: var(--bg);
@@ -645,9 +650,11 @@ details.c-more[open] summary { margin-bottom: 6px; }
 }
 .ios-sheet {
   width: 100%; max-width: 520px; max-height: 82vh; overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   background: var(--surface);
   border-radius: 22px 22px 0 0;
-  padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 18px calc(18px + var(--safe-bottom));
   display: flex; flex-direction: column; gap: 12px;
   box-shadow: var(--shadow);
 }
@@ -713,7 +720,7 @@ details.c-more[open] summary { margin-bottom: 6px; }
 }
 
 @media (max-width: 960px) {
-  html, body { height: 100%; overflow: hidden; }
+  html, body { height: 100%; height: 100dvh; overflow: hidden; }
   .topbar, .desktop-only-inline { display: none !important; }
   .mob-only-inline { display: inline-flex; }
 
@@ -723,7 +730,7 @@ details.c-more[open] summary { margin-bottom: 6px; }
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(64px + var(--safe-bottom));
   }
 
   /* Show ONLY the active mobile tab view */
@@ -733,6 +740,8 @@ details.c-more[open] summary { margin-bottom: 6px; }
     min-height: 0;
     flex-direction: column;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
     border-right: none;
     padding: 0;
   }
@@ -746,7 +755,7 @@ details.c-more[open] summary { margin-bottom: 6px; }
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 10px;
+    padding: calc(12px + var(--safe-top)) 16px 10px;
     background: var(--bg);
     flex-shrink: 0;
   }
@@ -776,9 +785,14 @@ details.c-more[open] summary { margin-bottom: 6px; }
   }
   .ios-pill-btn.credit-jump.err { background: rgba(255, 59, 48, 0.16); color: var(--danger); }
   .ios-pill-select {
-    font-family: inherit; font-size: 12.5px; font-weight: 700;
-    padding: 6px 10px; border-radius: 999px; border: none;
-    background: var(--surface); color: var(--accent);
+    -webkit-appearance: none;
+    appearance: none;
+    font-family: inherit; font-size: 13px; font-weight: 700;
+    padding: 6px 26px 6px 12px; border-radius: 999px; border: none;
+    background-color: var(--surface); color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%230a84ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
     box-shadow: var(--shadow-card);
   }
   .ios-pill-tag {
@@ -810,12 +824,12 @@ details.c-more[open] summary { margin-bottom: 6px; }
   .mob-sum-sub b.err { color: var(--danger); }
 
   /* Mobile Timetable: Exact Apple Calendar Match inside 390px, Zero Horizontal Scroll */
-  #timetablePane .mob-head { padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 8px; gap: 8px; }
+  #timetablePane .mob-head { padding: calc(10px + var(--safe-top)) 16px 8px; gap: 8px; }
   #timetablePane .tip-bar { margin: 0 12px 6px; padding: 6px 10px; font-size: 11.5px; }
   #timetablePane .left-meta { display: none; }
   #timetablePane .tt-box {
     flex: 1;
-    min-height: 440px;
+    min-height: 390px;
     margin: 0 10px 10px;
     border-radius: 16px;
     border: none;
@@ -823,8 +837,8 @@ details.c-more[open] summary { margin-bottom: 6px; }
     overflow: hidden;
   }
   #timetablePane .tt-grid {
-    grid-template-columns: 34px repeat(5, minmax(0, 1fr)) !important;
-    grid-template-rows: 26px repeat(var(--tt-rows, 8), minmax(44px, 1fr)) !important;
+    grid-template-columns: 32px repeat(5, minmax(0, 1fr)) !important;
+    grid-template-rows: 26px repeat(var(--tt-rows, 8), minmax(42px, 1fr)) !important;
   }
   #timetablePane .tt-head {
     background: transparent;
@@ -864,7 +878,7 @@ details.c-more[open] summary { margin-bottom: 6px; }
   #timetablePane .floating-bar { padding: 6px 14px 8px; }
 
   /* Mobile Browse Pane: Exact Apple iOS 18 Match (3 full cards visible above the fold!) */
-  #browsePane .mob-head { padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 8px; }
+  #browsePane .mob-head { padding: calc(10px + var(--safe-top)) 16px 8px; }
   #browsePane .right-top {
     background: var(--bg);
     border-bottom: none;
@@ -872,11 +886,13 @@ details.c-more[open] summary { margin-bottom: 6px; }
     gap: 9px;
   }
   .search-row { grid-template-columns: 1fr; }
+  /* >= 16px prevents iOS Safari automatic page zoom on focus */
+  #browsePane .input, .note-input, .textarea { font-size: 16px; }
   #browsePane .input {
     background: var(--surface);
-    padding: 9px 12px 9px 33px;
+    padding: 8px 12px 8px 34px;
     border-radius: 12px;
-    font-size: 14px;
+    line-height: 1.3;
   }
   #browsePane .pills { background: var(--surface); }
   #browsePane .filter-row { gap: 0; }
@@ -890,21 +906,36 @@ details.c-more[open] summary { margin-bottom: 6px; }
   #browsePane .toggles {
     flex-wrap: nowrap;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
     gap: 6px;
     padding-bottom: 1px;
   }
   #browsePane .toggles::-webkit-scrollbar { display: none; }
   #browsePane .toggle-chip, #browsePane .toggle-select {
-    background: var(--surface);
+    background-color: var(--surface);
     padding: 5px 10px;
     font-size: 11.5px;
     color: var(--muted);
   }
+  #browsePane .toggle-select {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 24px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+  }
   body.dark #browsePane .toggle-chip,
   body.dark #browsePane .toggle-select { color: #aeaeb2; }
-  #browsePane .toggle-chip.active { background: var(--ok-soft); color: var(--ok); }
-  #browsePane .right-scroll { padding: 2px 16px 20px; gap: 10px; }
+  #browsePane .toggle-chip.active { background-color: var(--ok-soft); color: var(--ok); }
+  #browsePane .right-scroll {
+    padding: 2px 16px 20px;
+    gap: 10px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
   #browsePane .filter-note { display: none; }
 
   /* Mobile Course Card: Calm, Compact, Apple App Store Fidelity */
@@ -1031,8 +1062,14 @@ details.c-more[open] summary { margin-bottom: 6px; }
   .ios-chev { color: var(--muted); font-size: 20px; line-height: 1; }
   .danger-text { color: var(--danger); }
   .ios-inline-select {
+    -webkit-appearance: none;
+    appearance: none;
     font-family: inherit; font-size: 14px; font-weight: 600;
     color: var(--accent); background: transparent; border: none; text-align: right;
+    padding-right: 18px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%230a84ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0 center;
   }
 
   /* Fixed Frosted-Glass Apple Bottom Tab Bar */
@@ -1046,7 +1083,7 @@ details.c-more[open] summary { margin-bottom: 6px; }
     backdrop-filter: blur(24px) saturate(180%);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     border-top: 0.5px solid var(--border);
-    padding: 7px 6px calc(8px + env(safe-area-inset-bottom, 0px));
+    padding: 7px 6px calc(8px + var(--safe-bottom));
   }
   .mob-tab {
     background: none; border: none; cursor: pointer;
@@ -1065,5 +1102,5 @@ details.c-more[open] summary { margin-bottom: 6px; }
   }
 
   .form-grid { grid-template-columns: 1fr; }
-  .toast { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .toast { bottom: calc(78px + var(--safe-bottom)); }
 }
