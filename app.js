@@ -207,6 +207,10 @@
     return 'other';
   }
 
+  function isExcludedCategory(cat) {
+    return cat === 'csie' || cat === 'other';
+  }
+
   function getPassedLookup() {
     const sbjSet = new Set();
     const nameSet = new Set();
@@ -409,16 +413,25 @@
     const deptSel = document.getElementById('deptSelect');
     const prefMajorSel = document.getElementById('prefMajorDpt');
 
-    const opts = ['<option value="">全部系所</option>'];
+    // Only show in-scope departments (exclude 資工 & unrelated school-wide depts) in catalog filter
+    const allowedDpts = new Set();
+    for (const c of semData.courses || []) {
+      if (!isExcludedCategory(classifyCourse(c))) allowedDpts.add(c.dpt);
+    }
+
+    const opts = ['<option value="">全部相關系所</option>'];
     const majorOpts = [];
     for (const d of semData.departments || []) {
-      const label = `${d.dpt} ${d.label} (${d.count})`;
-      opts.push(`<option value="${escapeHtml(d.dpt)}">${escapeHtml(label)}</option>`);
+      if (allowedDpts.has(d.dpt)) {
+        const label = `${d.dpt} ${d.label} (${d.count})`;
+        opts.push(`<option value="${escapeHtml(d.dpt)}">${escapeHtml(label)}</option>`);
+      }
       majorOpts.push(
         `<option value="${escapeHtml(d.dpt)}">${escapeHtml(d.dpt)} ${escapeHtml(d.label)}</option>`
       );
     }
     deptSel.innerHTML = opts.join('');
+    if (!allowedDpts.has(deptFilter)) deptFilter = '';
     deptSel.value = deptFilter;
 
     prefMajorSel.innerHTML = majorOpts.join('');
@@ -559,16 +572,20 @@
       if (deptFilter && c.dpt !== deptFilter) continue;
 
       const cat = classifyCourse(c);
+      if (isExcludedCategory(cat)) continue;
 
       if (activeCat === 'featured') {
-        const isMajorOrSibling =
-          c.dpt === prefs.majorDpt ||
-          (prefs.siblingDpts || []).includes(c.dpt) ||
-          isOwnMajorEthics(c);
-        if (hasFeaturedNotes) {
-          if (!c.shortWhat && !isMajorOrSibling) continue;
-        } else {
-          if (!isMajorOrSibling && cat !== 'im' && cat !== 'csie') continue;
+        const hasActiveLookup = Boolean(q || deptFilter || activeSlotFilter);
+        if (!hasActiveLookup) {
+          const isMajorOrSibling =
+            c.dpt === prefs.majorDpt ||
+            (prefs.siblingDpts || []).includes(c.dpt) ||
+            isOwnMajorEthics(c);
+          if (hasFeaturedNotes) {
+            if (!c.shortWhat && !isMajorOrSibling) continue;
+          } else {
+            if (!isMajorOrSibling && cat !== 'im') continue;
+          }
         }
       } else if (activeCat === 'req') {
         if (cat !== 'req') continue;
@@ -576,8 +593,6 @@
         if (cat !== 'dept') continue;
       } else if (activeCat === 'im') {
         if (cat !== 'im') continue;
-      } else if (activeCat === 'csie') {
-        if (cat !== 'csie') continue;
       } else if (activeCat === 'core') {
         if (cat !== 'core') continue;
       } else if (activeCat === 'ge') {
@@ -683,12 +698,10 @@
 
     document.getElementById('statDept').textContent = `+${deptCr}`;
     document.getElementById('lblDeptGoal').textContent = String(T.deptGoal);
-    document.getElementById('statIm').textContent = `+${imCr}`;
-    document.getElementById('statCsie').textContent = `+${csieCr}`;
 
-    const extEl = document.getElementById('statExt');
-    extEl.textContent = `+${extCr}`;
-    extEl.className = extCr > T.extGoal ? 'warn' : '';
+    const imEl = document.getElementById('statIm');
+    imEl.textContent = `+${extCr}`;
+    imEl.className = extCr > T.extGoal ? 'warn' : '';
     document.getElementById('lblExtGoal').textContent = String(T.extGoal);
 
     const geEl = document.getElementById('statGe');
@@ -701,7 +714,7 @@
     if (totalCr > T.maxCr) tips.push(`已超過學分上限 ${T.maxCr}（目前 ${totalCr}）`);
     else if (totalCr < T.minCr) tips.push(`低於最低學分 ${T.minCr}（還差 ${T.minCr - totalCr} 學分）`);
     if (extCr > T.extGoal) {
-      tips.push(`外系（資管＋資工${otherExtCr > 0 ? '＋他系' : ''}）超出剩餘 ${T.extGoal} 學分額度（多出 ${extCr - T.extGoal} 學分）`);
+      tips.push(`外系（資管）超出剩餘 ${T.extGoal} 學分額度（多出 ${extCr - T.extGoal} 學分）`);
     }
     if (geList.length > T.geMax) tips.push(`通識超過每學期 ${T.geMax} 科上限`);
     if (peList.length > 1) tips.push('體育每學期最多選 1 門');
@@ -810,7 +823,6 @@
             activeSlotFilter = null;
           } else {
             activeSlotFilter = { day: d, periodIdx: p.idx };
-            if (activeCat === 'featured') activeCat = 'all';
           }
           visibleLimit = PAGE_CHUNK;
           document.getElementById('rightScroll').scrollTop = 0;
@@ -918,34 +930,26 @@
 
     const shown = Math.min(matches.length, visibleLimit);
     document.getElementById('resultCount').textContent =
-      `顯示 ${shown} / 共 ${matches.length.toLocaleString()} 門（${currentSemId} 資料庫共 ${currentSemData.totalCourses.toLocaleString()} 門）`;
+      `顯示 ${shown} / 共 ${matches.length.toLocaleString()} 門（${currentSemId}｜已排除資工與全校他系）`;
 
-    // Contextual info banner for IM / CSIE tabs
-    if (activeCat === 'csie') {
-      const allCsie = currentSemData.courses.filter((c) => (divFilter === 'ALL' || c.div === divFilter) && classifyCourse(c) === 'csie');
-      const addableCsie = allCsie.filter((c) => !c.kind.includes('拒加'));
-      const openCsie = addableCsie.filter((c) => c.extCap > 0);
-      const note = document.createElement('div');
-      note.className = 'filter-note';
-      note.innerHTML = `<b>資工系 ${escapeHtml(currentSemId)} 開課現況：</b>資料庫共 ${allCsie.length} 門（已自動排除 ${allCsie.length - addableCsie.length} 門拒加／專題／導師時間）；可加選 <b>${addableCsie.length}</b> 門中，<b>${openCsie.length}</b> 門開放外系名額、${addableCsie.length - openCsie.length} 門外系 0（可參考人工加簽）。`;
-      scroller.appendChild(note);
-    } else if (activeCat === 'im') {
+    // Contextual info banner for IM tab
+    if (activeCat === 'im') {
       const allIm = currentSemData.courses.filter((c) => (divFilter === 'ALL' || c.div === divFilter) && classifyCourse(c) === 'im');
       const addableIm = allIm.filter((c) => !c.kind.includes('拒加'));
       const openIm = addableIm.filter((c) => c.extCap > 0);
       const note = document.createElement('div');
       note.className = 'filter-note';
-      note.innerHTML = `<b>資管系 ${escapeHtml(currentSemId)} 開課現況：</b>資料庫共 ${allIm.length} 門（已自動排除 ${allIm.length - addableIm.length} 門拒加／資訊系統專題／導師時間）；可加選 <b>${addableIm.length}</b> 門中，<b>${openIm.length}</b> 門開放外系名額，與資工共用外系額度。`;
+      note.innerHTML = `<b>資管系 ${escapeHtml(currentSemId)} 開課現況：</b>資料庫共 ${allIm.length} 門（已自動排除 ${allIm.length - addableIm.length} 門拒加／資訊系統專題／導師時間）；可加選 <b>${addableIm.length}</b> 門中，<b>${openIm.length}</b> 門開放外系名額。`;
       scroller.appendChild(note);
     }
 
     if (!matches.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.innerHTML = `沒有符合條件的課程。<br><button id="searchAllFallbackBtn" type="button" class="btn" style="margin-top:10px">切換至「全校」並放寬篩選</button>`;
+      empty.innerHTML = `沒有符合條件的課程。<br><button id="searchAllFallbackBtn" type="button" class="btn" style="margin-top:10px">重設篩選並回到「精選」</button>`;
       scroller.appendChild(empty);
       empty.querySelector('#searchAllFallbackBtn').onclick = () => {
-        activeCat = 'all';
+        activeCat = 'featured';
         deptFilter = '';
         onlyOpenExt = false;
         onlyNoConflict = false;
@@ -1167,7 +1171,7 @@
     ctx.fillText(`輔大 ${currentSemId} 課表｜共 ${totalCr} 學分`, 28, 42);
     ctx.fillStyle = '#64748b';
     ctx.font = '13px "Microsoft JhengHei", sans-serif';
-    ctx.fillText('紅＝必修｜藍＝系選｜橘＝資管｜青＝資工｜紫＝體英國｜綠＝通識｜粉＝其他系', 28, 68);
+    ctx.fillText('紅＝必修｜藍＝系選｜橘＝資管｜紫＝體英國｜綠＝通識', 28, 68);
 
     const gx = 28;
     const timeW = 92;
@@ -1436,9 +1440,6 @@
       searchQuery = e.target.value;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
-        if (searchQuery.trim() && activeCat === 'featured') {
-          activeCat = 'all';
-        }
         visibleLimit = PAGE_CHUNK;
         document.getElementById('rightScroll').scrollTop = 0;
         render();
@@ -1447,7 +1448,7 @@
 
     document.getElementById('deptSelect').onchange = (e) => {
       deptFilter = e.target.value;
-      if (deptFilter && activeCat !== 'all') activeCat = 'all';
+      if (deptFilter) activeCat = 'featured';
       visibleLimit = PAGE_CHUNK;
       document.getElementById('rightScroll').scrollTop = 0;
       render();
@@ -1584,6 +1585,7 @@
         geMax: Number(document.getElementById('prefGeMax').value) || 2,
       };
       savePrefs();
+      if (currentSemData) populateDepartmentSelects(currentSemData);
       closeModal('settingsModal');
       render();
       showToast('已更新個人設定');

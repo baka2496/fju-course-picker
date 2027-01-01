@@ -14,9 +14,7 @@
       <div class="meter">
         <span id="statTotal" class="credit-pill">0 / 25 學分</span>
         <span class="mini-stat">系選 <b id="statDept">+0</b>/<span id="lblDeptGoal">10</span></span>
-        <span class="mini-stat">資管 <b id="statIm">+0</b></span>
-        <span class="mini-stat">資工 <b id="statCsie">+0</b></span>
-        <span class="mini-stat hide-md" title="資管、資工與其他外系合計">外系 <b id="statExt">+0</b>/<span id="lblExtGoal">3</span></span>
+        <span class="mini-stat" title="資管外系自由選修額度">資管 <b id="statIm">+0</b>/<span id="lblExtGoal">3</span></span>
         <span class="mini-stat hide-md">通識 <b id="statGe">0</b>/<span id="lblGeMax">2</span></span>
       </div>
     </div>
@@ -37,10 +35,8 @@
           <span><span class="dot" style="background:#e11d48"></span>必修</span>
           <span><span class="dot" style="background:#2563eb"></span>系選</span>
           <span><span class="dot" style="background:#d97706"></span>資管</span>
-          <span><span class="dot" style="background:#0891b2"></span>資工</span>
           <span><span class="dot" style="background:#7c3aed"></span>體英國</span>
           <span><span class="dot" style="background:#059669"></span>通識</span>
-          <span><span class="dot" style="background:#db2777"></span>其他系</span>
         </div>
         <div class="left-tools">
           <button id="loadReqBtn" type="button" class="link-btn" title="依設定的主修系所與年級，自動帶入該學期單班必修">帶入本系必修</button>
@@ -65,10 +61,8 @@
           <button data-filter="req" class="seg">必修</button>
           <button data-filter="dept" class="seg">系選</button>
           <button data-filter="im" class="seg">資管</button>
-          <button data-filter="csie" class="seg">資工</button>
           <button data-filter="core" class="seg">體英國</button>
           <button data-filter="ge" class="seg">通識</button>
-          <button data-filter="all" class="seg">全校</button>
         </div>
 
         <div id="geSubPills" class="ge-sub-pills hidden">

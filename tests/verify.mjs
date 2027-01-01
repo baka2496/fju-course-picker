@@ -301,67 +301,44 @@ async function runBrowserAndServerSuite(screenshotDir) {
       assert.ok(migrated.selectedIds.includes(expectedId), `Legacy migration missing ${expectedId}`);
     }
 
-    // Part B: Reset cleanly and verify separate IM & CSIE tabs, selection, stats, search, slot click, SIS import, and semester switch
+    // Part B: Reset cleanly and verify excluded 資工 & 全校, clean IM tab, search, SIS import, PNG export, and semester switch
     await evalJs(`localStorage.clear(); location.reload();`);
     await new Promise((r) => setTimeout(r, 700));
 
-    // Switch to dark mode & select IM + CSIE + Lab A + Dept + GE + PE
-    const bothRes = await evalJs(`(() => {
+    // Verify category pills, legend, topbar, and deptSelect strictly exclude 資工 & 全校
+    const scopeCheck = await evalJs(`(() => {
+      const segs = [...document.querySelectorAll('#catPills .seg')].map(b => b.dataset.filter + ':' + b.textContent.trim());
+      const legend = document.querySelector('.legend').textContent;
+      const meter = document.querySelector('.meter').textContent;
+      const deptOpts = [...document.querySelectorAll('#deptSelect option')].map(o => o.value);
+      return { segs, legend, meter, deptOpts };
+    })()`);
+    assert.deepEqual(scopeCheck.segs, [
+      "featured:精選",
+      "req:必修",
+      "dept:系選",
+      "im:資管",
+      "core:體英國",
+      "ge:通識",
+    ]);
+    assert.equal(scopeCheck.legend.includes("資工"), false, "Legend should not show 資工");
+    assert.equal(scopeCheck.legend.includes("其他系"), false, "Legend should not show 其他系");
+    assert.equal(scopeCheck.meter.includes("資工"), false, "Topbar meter should not show 資工");
+    assert.equal(scopeCheck.deptOpts.includes("51"), false, "deptSelect should exclude 51 (資工)");
+    assert.equal(scopeCheck.deptOpts.includes("01"), false, "deptSelect should exclude 01 (中文系)");
+    assert.ok(scopeCheck.deptOpts.includes("74"), "deptSelect should include 74 (資管)");
+    assert.ok(scopeCheck.deptOpts.includes("1R"), "deptSelect should include 1R (物理電物)");
+
+    // Switch to dark mode & select IM x2 (exceeding 3-credit limit) + Lab A + Dept + GE + PE
+    const pickRes = await evalJs(`(() => {
       document.getElementById('themeBtn').click();
       const p = window.__FJU_PICKER__;
       p.toggleCourse('D1R0331445A');
       p.toggleCourse('D741202492');
-      p.toggleCourse('D510118916');
+      p.toggleCourse('D740311885');
       p.toggleCourse('D1R0336194');
       p.toggleCourse('DPTT816265');
       p.toggleCourse('DAT6500009A');
-      document.querySelector('[data-filter="csie"]').click();
-      return {
-        total: document.getElementById('statTotal').textContent.trim(),
-        dept: document.getElementById('statDept').textContent.trim(),
-        im: document.getElementById('statIm').textContent.trim(),
-        csie: document.getElementById('statCsie').textContent.trim(),
-        ext: document.getElementById('statExt').textContent.trim(),
-        extWarn: document.getElementById('statExt').classList.contains('warn'),
-        tips: document.getElementById('tipBar').textContent.trim(),
-        imBlocks: document.querySelectorAll('.blk.cat-im').length,
-        csieBlocks: document.querySelectorAll('.blk.cat-csie').length,
-        firstCardName: document.querySelector('.card .c-name')?.textContent.trim(),
-        firstCardTag: document.querySelector('.card .tag')?.textContent.trim(),
-        noteText: document.querySelector('.filter-note')?.textContent.trim(),
-        topbarOverflow: document.querySelector('.topbar').scrollWidth > document.querySelector('.topbar').clientWidth,
-      };
-    })()`);
-
-    assert.equal(bothRes.total, "21 / 25 學分");
-    assert.equal(bothRes.dept, "+2");
-    assert.equal(bothRes.im, "+3");
-    assert.equal(bothRes.csie, "+3");
-    assert.equal(bothRes.ext, "+6");
-    assert.equal(bothRes.extWarn, true);
-    assert.ok(bothRes.tips.includes("外系（資管＋資工）超出剩餘 3 學分額度"));
-    assert.equal(bothRes.imBlocks, 1);
-    assert.equal(bothRes.csieBlocks, 1);
-    assert.equal(bothRes.firstCardName, "遠距醫療健康服務");
-    assert.equal(bothRes.firstCardTag, "資工");
-    assert.ok(bothRes.noteText.includes("56") && bothRes.noteText.includes("31"));
-    assert.equal(bothRes.topbarOverflow, false, "Topbar overflows at 1440px");
-
-    // Regression check: CSIE tab by default must NOT show 專題(一), 導師時間, 產業實習, or 拒加 courses
-    const csieClean = await evalJs(`(() => {
-      const names = [...document.querySelectorAll('.card .c-name')].map(e => e.textContent.trim());
-      return {
-        count: names.length,
-        hasCapstone: names.some(n => n.includes('專題(一)') || n.includes('導師時間') || n.includes('產業實習')),
-      };
-    })()`);
-    assert.equal(csieClean.hasCapstone, false, "CSIE tab leaked unaddable capstone/advisor courses by default");
-    assert.ok(csieClean.count <= 31 && csieClean.count >= 25, `Unexpected CSIE addable count: ${csieClean.count}`);
-    await new Promise((r) => setTimeout(r, 240));
-    await snap("v3_dark_115_2_csie_1440.png");
-
-    // Click IM tab, verify ZERO 資訊系統專題 / 導師時間 / 產業實習 by default, and verify toggle reveals raw DB
-    const imRes = await evalJs(`(() => {
       document.querySelector('[data-filter="im"]').click();
       const names = [...document.querySelectorAll('.card .c-name')].map(e => e.textContent.trim());
       const tags = [...document.querySelectorAll('.card .tag.t-im')].length;
@@ -373,36 +350,59 @@ async function runBrowserAndServerSuite(screenshotDir) {
       document.getElementById('hideUnaddableBtn').click();
       const rawCountText = document.getElementById('resultCount').textContent;
       document.getElementById('hideUnaddableBtn').click();
-      return { tags, cards, noteText, hasJunk, rawCountText };
-    })()`);
-    assert.equal(imRes.hasJunk, false, "IM tab leaked 資訊系統專題 / 導師時間 / 產業實習 by default");
-    assert.ok(imRes.cards >= 30 && imRes.cards <= 45, `Expected clean addable IM count (~38-43), got ${imRes.cards}`);
-    assert.ok(imRes.tags >= imRes.cards);
-    assert.ok(imRes.noteText.includes("資管系 115-2") && imRes.noteText.includes("已自動排除 22 門"));
-    assert.ok(imRes.rawCountText.includes("62") || imRes.rawCountText.includes("65"), `Expected raw DB count when toggled off: ${imRes.rawCountText}`);
-    await new Promise((r) => setTimeout(r, 150));
-    await snap("v3_dark_115_2_im_1440.png");
 
-    // Test full-school search across all 5,643 courses (daytime + all divisions)
+      return {
+        total: document.getElementById('statTotal').textContent.trim(),
+        dept: document.getElementById('statDept').textContent.trim(),
+        im: document.getElementById('statIm').textContent.trim(),
+        imWarn: document.getElementById('statIm').classList.contains('warn'),
+        tips: document.getElementById('tipBar').textContent.trim(),
+        imBlocks: document.querySelectorAll('.blk.cat-im').length,
+        topbarOverflow: document.querySelector('.topbar').scrollWidth > document.querySelector('.topbar').clientWidth,
+        tags, cards, noteText, hasJunk, rawCountText,
+      };
+    })()`);
+
+    assert.equal(pickRes.total, "21 / 25 學分");
+    assert.equal(pickRes.dept, "+2");
+    assert.equal(pickRes.im, "+6");
+    assert.equal(pickRes.imWarn, true);
+    assert.ok(pickRes.tips.includes("外系（資管）超出剩餘 3 學分額度"));
+    assert.equal(pickRes.imBlocks, 2);
+    assert.equal(pickRes.topbarOverflow, false, "Topbar overflows at 1440px");
+    assert.equal(pickRes.hasJunk, false, "IM tab leaked 資訊系統專題 / 導師時間 / 產業實習 by default");
+    assert.ok(pickRes.cards >= 30 && pickRes.cards <= 45, `Expected clean addable IM count, got ${pickRes.cards}`);
+    assert.ok(pickRes.tags >= pickRes.cards);
+    assert.ok(pickRes.noteText.includes("資管系 115-2") && pickRes.noteText.includes("已自動排除 22 門"));
+    assert.equal(pickRes.noteText.includes("資工"), false, "IM note should not mention 資工");
+    assert.ok(pickRes.rawCountText.includes("62") || pickRes.rawCountText.includes("65"), `Expected raw DB count when toggled off: ${pickRes.rawCountText}`);
+    await new Promise((r) => setTimeout(r, 240));
+    await snap("v4_dark_115_2_im_1440.png");
+
+    // Verify searching CSIE or unrelated dept returns 0 results, while in-scope search works
     const searchRes = await evalJs(`(async () => {
+      document.querySelector('[data-filter="featured"]').click();
       const inp = document.getElementById('searchInput');
-      inp.value = '程式設計';
-      inp.dispatchEvent(new Event('input'));
-      await new Promise(r => setTimeout(r, 180));
-      document.querySelector('[data-filter="all"]').click();
-      const dayProgCards = document.querySelectorAll('.card').length;
 
-      inp.value = '機器學習';
+      inp.value = '遠距醫療健康服務';
       inp.dispatchEvent(new Event('input'));
-      const divSel = document.getElementById('divSelect');
-      divSel.value = 'ALL';
-      divSel.dispatchEvent(new Event('change'));
       await new Promise(r => setTimeout(r, 180));
-      const allMlCards = document.querySelectorAll('.card').length;
-      return { dayProgCards, allMlCards };
+      const csieHits = document.querySelectorAll('.card').length;
+
+      inp.value = '老子';
+      inp.dispatchEvent(new Event('input'));
+      await new Promise(r => setTimeout(r, 180));
+      const otherHits = document.querySelectorAll('.card').length;
+
+      inp.value = '理財';
+      inp.dispatchEvent(new Event('input'));
+      await new Promise(r => setTimeout(r, 180));
+      const geHits = document.querySelectorAll('.card').length;
+      return { csieHits, otherHits, geHits };
     })()`);
-    assert.ok(searchRes.dayProgCards >= 10, `Expected >=10 daytime 程式設計 courses, got ${searchRes.dayProgCards}`);
-    assert.ok(searchRes.allMlCards >= 4, `Expected >=4 all-division 機器學習 courses, got ${searchRes.allMlCards}`);
+    assert.equal(searchRes.csieHits, 0, "CSIE courses must be excluded from search results");
+    assert.equal(searchRes.otherHits, 0, "Unrelated school-wide courses must be excluded from search results");
+    assert.ok(searchRes.geHits >= 1, `Expected in-scope search match for 理財, got ${searchRes.geHits}`);
 
     // Clear search & test FJU-SIS-MCP grade JSON import
     const sisImportRes = await evalJs(`(() => {
@@ -447,7 +447,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
       document.getElementById('themeBtn').click();
       await window.__FJU_PICKER__.switchSemester('115-1');
       const st1151 = window.__FJU_PICKER__.getState();
-      document.querySelector('[data-filter="all"]').click();
+      document.querySelector('[data-filter="featured"]').click();
       return {
         semId: st1151.currentSemId,
         totalCourses: st1151.totalCourses,
@@ -460,7 +460,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
     assert.ok(semSwitchRes.lockedCount >= 3, `Expected auto-locked 115-1 required courses, got ${semSwitchRes.lockedCount}`);
     assert.equal(semSwitchRes.topbarOverflow, false, "Topbar overflows at 1280px");
     await new Promise((r) => setTimeout(r, 240));
-    await snap("v3_light_115_1_1280.png");
+    await snap("v4_light_115_1_1280.png");
 
     // Switch back to 115-2 and verify 115-2 selections survived!
     const backRes = await evalJs(`(async () => {
@@ -468,7 +468,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
       return window.__FJU_PICKER__.getState();
     })()`);
     assert.equal(backRes.currentSemId, "115-2");
-    assert.ok(backRes.selectedIds.includes("D741202492") && backRes.selectedIds.includes("D510118916"));
+    assert.ok(backRes.selectedIds.includes("D741202492") && backRes.selectedIds.includes("D740311885"));
 
     // Part C: Test Local Server Mode (`server.py`) if Python was available
     if (serverProc) {
