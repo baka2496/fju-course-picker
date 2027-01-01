@@ -405,7 +405,7 @@
     visibleLimit = PAGE_CHUNK;
     populateDepartmentSelects(data);
     renderSemSelects();
-    document.title = `輔大排課 ${semId}｜課程配分與給分評鑑`;
+    document.title = `選課居｜${semId} 輔大排課`;
     render();
   }
 
@@ -1724,7 +1724,7 @@
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#000000';
     ctx.font = 'bold 23px "PingFang TC", "Microsoft JhengHei", sans-serif';
-    ctx.fillText(`輔大 ${currentSemId} 課表｜共 ${totalCr} 學分`, 28, 42);
+    ctx.fillText(`選課居・輔大 ${currentSemId} 課表｜共 ${totalCr} 學分`, 28, 42);
     ctx.fillStyle = '#6c6c70';
     ctx.font = '13px "PingFang TC", "Microsoft JhengHei", sans-serif';
     ctx.fillText('紅＝必修｜藍＝系選｜橘＝資管｜紫＝體英國｜綠＝通識', 28, 68);
@@ -1837,7 +1837,7 @@
     ctx.fillText(foot, 28, H - 18);
 
     const a = document.createElement('a');
-    a.download = `輔大_${currentSemId}_課表_${totalCr}學分.png`;
+    a.download = `選課居_${currentSemId}_課表_${totalCr}學分.png`;
     a.href = canvas.toDataURL('image/png');
     a.click();
   }

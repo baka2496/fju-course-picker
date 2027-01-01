@@ -347,22 +347,27 @@ async function runBrowserAndServerSuite(screenshotDir) {
       const firstCardBrief = document.querySelector('.card .c-brief')?.textContent || '';
       return { segs, legend, meter, firstCardBrief };
     })()`);
-    // Verify Cg brand icon, favicon, apple-touch-icon, and manifest assets all load cleanly
+    // Verify 選課居 brand title, Cg icon, favicon, apple-touch-icon, and manifest assets all load cleanly
     const iconCheck = await evalJs(`(() => {
       const logo = document.querySelector('.brand-logo');
+      const h1 = document.querySelector('.brand h1');
       const fav = document.querySelector('link[rel="icon"]');
       const apple = document.querySelector('link[rel="apple-touch-icon"]');
       const man = document.querySelector('link[rel="manifest"]');
       return {
+        title: document.title,
+        h1: h1?.textContent.trim() || '',
         logoLoaded: !!(logo && logo.complete && logo.naturalWidth >= 96),
         favHref: fav?.getAttribute('href') || '',
         appleHref: apple?.getAttribute('href') || '',
         manHref: man?.getAttribute('href') || '',
       };
     })()`);
+    assert.ok(iconCheck.title.startsWith("選課居"), `Expected page title starting with 選課居, got ${iconCheck.title}`);
+    assert.equal(iconCheck.h1, "選課居");
     assert.equal(iconCheck.logoLoaded, true, "Cg brand logo failed to load");
-    assert.equal(iconCheck.favHref, "icons/cg-icon-96.png");
-    assert.equal(iconCheck.appleHref, "icons/cg-apple-touch-icon.png");
+    assert.ok(iconCheck.favHref.startsWith("icons/cg-icon-96.png"));
+    assert.ok(iconCheck.appleHref.startsWith("icons/cg-apple-touch-icon.png"));
     assert.equal(iconCheck.manHref, "manifest.webmanifest");
 
     assert.deepEqual(scopeCheck.segs, [

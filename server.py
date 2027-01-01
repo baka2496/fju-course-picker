@@ -186,7 +186,7 @@ def main() -> None:
 
     httpd = ThreadingHTTPServer((args.host, args.port), CoursePickerHandler)
     url = f"http://{args.host}:{args.port}/"
-    print(f"輔大排課網站已啟動：{url}")
+    print(f"選課居（輔大排課網站）已啟動：{url}")
     print("按 Ctrl+C 停止伺服器。")
     if args.open:
         webbrowser.open(url)
