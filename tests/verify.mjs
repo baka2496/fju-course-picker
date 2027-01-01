@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
+import { inflateSync } from "node:zlib";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -75,6 +76,69 @@ test("不得殘留舊的合併「資管資工」標籤或樣式", () => {
     fs.readFileSync(APP_JS_PATH, "utf8");
   for (const re of [/資管資工/, /資管／資工/, /\bcat-ext\b/, /\bt-ext\b/]) {
     assert.equal(re.test(combined), false, `Found forbidden pattern: ${re}`);
+  }
+});
+
+// 2027-01-02: 三款 App（財務居 Fg、居鑑 Hg、選課居 Cg）主畫面圖示須統一視覺重心置中與留白比例
+test("選課居主畫面圖示已依視覺重心置中且留白比例與系列一致", () => {
+  function paeth(a, b, c) {
+    const p = a + b - c;
+    const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  }
+  function opticalMetrics(file) {
+    const buf = fs.readFileSync(file);
+    const chunks = [];
+    let colourType = 0, width = 0, height = 0;
+    for (let at = 8; at < buf.length; ) {
+      const len = buf.readUInt32BE(at);
+      const type = buf.toString("ascii", at + 4, at + 8);
+      if (type === "IHDR") {
+        width = buf.readUInt32BE(at + 8);
+        height = buf.readUInt32BE(at + 12);
+        colourType = buf[at + 8 + 9];
+      }
+      if (type === "IDAT") chunks.push(buf.subarray(at + 8, at + 8 + len));
+      at += 12 + len;
+    }
+    const bpp = colourType === 6 ? 4 : 3;
+    const raw = inflateSync(Buffer.concat(chunks));
+    const stride = width * bpp;
+    const pixels = new Uint8Array(height * stride);
+    for (let y = 0; y < height; y++) {
+      const filter = raw[y * (stride + 1)];
+      const srcOff = y * (stride + 1) + 1;
+      const dstOff = y * stride;
+      for (let i = 0; i < stride; i++) {
+        const x = raw[srcOff + i];
+        const a = i >= bpp ? pixels[dstOff + i - bpp] : 0;
+        const b = y > 0 ? pixels[dstOff - stride + i] : 0;
+        const c = y > 0 && i >= bpp ? pixels[dstOff - stride + i - bpp] : 0;
+        pixels[dstOff + i] =
+          (filter === 0 ? x : filter === 1 ? x + a : filter === 2 ? x + b : filter === 3 ? x + ((a + b) >> 1) : x + paeth(a, b, c)) & 0xff;
+      }
+    }
+    const bgR = pixels[0], bgG = pixels[1], bgB = pixels[2];
+    let wSum = 0, xSum = 0, ySum = 0, minY = height, maxY = -1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const o = (y * width + x) * bpp;
+        const dist = Math.hypot(pixels[o] - bgR, pixels[o + 1] - bgG, pixels[o + 2] - bgB);
+        if (dist > 18) {
+          const w = dist - 18;
+          wSum += w; xSum += x * w; ySum += y * w;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    return { optX: (xSum / wSum / width) * 100, optY: (ySum / wSum / height) * 100, fillH: ((maxY - minY) / height) * 100 };
+  }
+  for (const rel of ["icons/cg-apple-touch-icon.png", "icons/cg-icon-maskable-512.png"]) {
+    const m = opticalMetrics(path.join(ROOT, rel));
+    assert.ok(m.optX >= 48 && m.optX <= 52, `${rel} 水平視覺重心應在 48..52%，實際 ${m.optX.toFixed(1)}%`);
+    assert.ok(m.optY >= 48 && m.optY <= 52, `${rel} 垂直視覺重心應在 48..52%，實際 ${m.optY.toFixed(1)}%`);
+    assert.ok(m.fillH >= 66 && m.fillH <= 78, `${rel} 高度占比應在 66..78%，實際 ${m.fillH.toFixed(1)}%`);
   }
 });
 
