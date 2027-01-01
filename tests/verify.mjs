@@ -152,6 +152,7 @@ test("115-2 資管與資工課程完整收錄且分類精確（含雲端學程�
 
   const svc = dayIm.find((c) => c.code === "D740324500");
   assert.ok(svc?.grading?.includes("30%"), `Expected official grading on D740324500, got ${svc?.grading}`);
+  assert.ok(Array.isArray(svc?.gItems) && svc.gItems.length >= 3, "Expected structured gItems for visual grading bar");
   assert.equal(svc?.sweet, "中偏甜");
 
   // Verify 115-1 bundle also loads cleanly
@@ -346,9 +347,9 @@ async function runBrowserAndServerSuite(screenshotDir) {
       `Card missing required 3 info rows: ${scopeCheck.firstCardBrief}`
     );
 
-    // Switch to dark mode & select IM x2 + Lab A + Dept + GE + PE, inspect IM tab
+    // Ensure dark mode & select IM x2 + Lab A + Dept + GE + PE, inspect IM tab + visual grading bar
     const pickRes = await evalJs(`(() => {
-      document.getElementById('themeBtn').click();
+      if (!document.body.classList.contains('dark')) document.getElementById('themeBtn').click();
       const p = window.__FJU_PICKER__;
       p.toggleCourse('D1R0331445A');
       p.toggleCourse('D741202492');
@@ -360,10 +361,10 @@ async function runBrowserAndServerSuite(screenshotDir) {
       const names = [...document.querySelectorAll('.card .c-name')].map(e => e.textContent.trim());
       const tags = [...document.querySelectorAll('.card .tag.t-im')].length;
       const cards = document.querySelectorAll('.card').length;
+      const gradingBars = document.querySelectorAll('.card .g-bar').length;
       const noteText = document.querySelector('.filter-note')?.textContent.trim();
       const hasJunk = names.some(n => n.includes('資訊系統專題') || n.includes('導師時間') || n.includes('產業實習'));
 
-      // Toggle off hideUnaddable to confirm raw DB still contains all 60+ IM courses, then toggle back on
       document.getElementById('hideUnaddableBtn').click();
       const rawCountText = document.getElementById('resultCount').textContent;
       document.getElementById('hideUnaddableBtn').click();
@@ -376,7 +377,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
         tips: document.getElementById('tipBar').textContent.trim(),
         imBlocks: document.querySelectorAll('.blk.cat-im').length,
         topbarOverflow: document.querySelector('.topbar').scrollWidth > document.querySelector('.topbar').clientWidth,
-        tags, cards, noteText, hasJunk, rawCountText,
+        tags, cards, gradingBars, noteText, hasJunk, rawCountText,
       };
     })()`);
 
@@ -389,12 +390,13 @@ async function runBrowserAndServerSuite(screenshotDir) {
     assert.equal(pickRes.topbarOverflow, false, "Topbar overflows at 1440px");
     assert.equal(pickRes.hasJunk, false, "IM tab leaked 資訊系統專題 / 導師時間 / 產業實習 by default");
     assert.ok(pickRes.cards >= 30 && pickRes.cards <= 45, `Expected clean addable IM count, got ${pickRes.cards}`);
+    assert.ok(pickRes.gradingBars >= 20, `Expected >=20 visual grading bars in IM tab, got ${pickRes.gradingBars}`);
     assert.ok(pickRes.tags >= pickRes.cards);
     assert.ok(pickRes.noteText.includes("資管系 115-2") && pickRes.noteText.includes("已自動排除 22 門"));
     assert.equal(pickRes.noteText.includes("資工"), false, "IM note should not mention 資工");
     assert.ok(pickRes.rawCountText.includes("62") || pickRes.rawCountText.includes("65"), `Expected raw DB count when toggled off: ${pickRes.rawCountText}`);
     await new Promise((r) => setTimeout(r, 240));
-    await snap("v5_dark_115_2_im_1440.png");
+    await snap("v6_desktop_dark_im_1440.png");
 
     // Verify GE tab + "只看給分甜" + "只看無期中期末考" filters + snap!
     const geFilterRes = await evalJs(`(() => {
@@ -542,20 +544,106 @@ async function runBrowserAndServerSuite(screenshotDir) {
       await new Promise((r) => setTimeout(r, 150));
       await snap("v3_server_sync_modal.png");
 
-      // Mobile width (390x844) layout verification
+      // Mobile Apple iOS 18 4-Tab Layout Verification (390x844, 2x Retina)
       await evalJs(`document.querySelector('[data-close-modal="syncModal"]').click();`);
-      await setViewport(390, 844, true);
-      await new Promise((r) => setTimeout(r, 200));
-      const mobileCheck = await evalJs(`(() => {
-        const overflow = document.documentElement.scrollWidth > window.innerWidth + 2;
-        const clippedBtns = [...document.querySelectorAll('.topbar .btn')]
-          .filter(b => b.getBoundingClientRect().right > window.innerWidth + 1)
-          .map(b => b.textContent.trim());
-        return { overflow, clippedBtns };
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 2,
+        mobile: true,
+      });
+      await new Promise((r) => setTimeout(r, 250));
+
+      // Re-add rich 115-2 courses on server origin for realistic mobile preview
+      const mobBrowse = await evalJs(`(() => {
+        if (!document.body.classList.contains('dark')) document.getElementById('themeBtn').click();
+        const p = window.__FJU_PICKER__;
+        if (!p.getState().selectedIds.includes('D1R0331445B')) p.toggleCourse('D1R0331445B');
+        if (!p.getState().selectedIds.includes('D560331414')) p.toggleCourse('D560331414');
+        if (!p.getState().selectedIds.includes('D1R0314885')) p.toggleCourse('D1R0314885');
+        if (!p.getState().selectedIds.includes('DPTT816265')) p.toggleCourse('DPTT816265');
+        if (!p.getState().selectedIds.includes('D740311885')) p.toggleCourse('D740311885');
+        if (!p.getState().selectedIds.includes('DAT6500009A')) p.toggleCourse('DAT6500009A');
+        p.setMobileTab('browse');
+        document.querySelector('[data-filter="im"]').click();
+        return {
+          overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+          tabbarVisible: getComputedStyle(document.getElementById('mobTabbar')).display === 'grid',
+          bars: document.querySelectorAll('.card .g-bar').length,
+        };
       })()`);
-      assert.equal(mobileCheck.overflow, false, "Horizontal overflow on 390px mobile viewport");
-      assert.deepEqual(mobileCheck.clippedBtns, [], `Clipped topbar buttons on mobile: ${mobileCheck.clippedBtns.join(', ')}`);
-      await snap("v3_mobile_390.png");
+      assert.equal(mobBrowse.overflow, false, "Horizontal overflow on mobile browse tab");
+      assert.equal(mobBrowse.tabbarVisible, true, "Mobile bottom tab bar must be visible at 390px");
+      assert.ok(mobBrowse.bars >= 20, "Mobile cards should display visual grading bars");
+      await new Promise((r) => setTimeout(r, 200));
+      await snap("v6_mob_ios_dark_browse.png");
+
+      // Mobile Tab 1: Timetable (all 5 days fit inside 390px, ZERO horizontal scroll!)
+      const mobTT = await evalJs(`(() => {
+        document.querySelector('[data-mob-nav="timetable"]').click();
+        const ttBox = document.querySelector('#timetablePane .tt-box');
+        const heads = [...document.querySelectorAll('#ttGrid .tt-head')].map(h => ({
+          text: h.textContent.trim(),
+          right: Math.round(h.getBoundingClientRect().right),
+        }));
+        return {
+          overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+          ttScrollOverflow: ttBox.scrollWidth > ttBox.clientWidth + 2,
+          heads,
+        };
+      })()`);
+      assert.equal(mobTT.overflow, false, "Horizontal overflow on mobile timetable tab");
+      assert.equal(mobTT.ttScrollOverflow, false, "Mobile 5-day timetable should fit inside 390px without horizontal scroll");
+      assert.ok(mobTT.heads.every((h) => h.right <= 390), `Timetable header overflows 390px: ${JSON.stringify(mobTT.heads)}`);
+      await new Promise((r) => setTimeout(r, 200));
+      await snap("v6_mob_ios_dark_timetable.png");
+
+      // Tap a timetable block -> verify iOS Bottom Sheet opens with grading bar & actions
+      const sheetRes = await evalJs(`(() => {
+        const blk = document.querySelector('.blk[data-open-sheet="D740311885"]');
+        blk.click();
+        return {
+          open: !document.getElementById('courseSheetBackdrop').classList.contains('hidden'),
+          title: document.getElementById('sheetTitle').textContent.trim(),
+          hasBar: !!document.querySelector('#sheetBody .g-bar'),
+        };
+      })()`);
+      assert.equal(sheetRes.open, true, "Tapping mobile timetable block should open bottom sheet");
+      assert.equal(sheetRes.title, "自然語言處理");
+      assert.equal(sheetRes.hasBar, true, "Course bottom sheet should show visual grading bar");
+      await new Promise((r) => setTimeout(r, 150));
+      await snap("v6_mob_ios_dark_sheet.png");
+
+      // Mobile Tab 3: Selected courses & code copy
+      const mobSel = await evalJs(`(() => {
+        document.getElementById('closeSheetBtn').click();
+        document.querySelector('[data-mob-nav="selected"]').click();
+        return {
+          cards: document.querySelectorAll('#mobSelectedList .sel-card').length,
+          badge: document.getElementById('mobSelCountBadge').textContent.trim(),
+        };
+      })()`);
+      assert.ok(mobSel.cards >= 9, `Expected >=9 selected course cards, got ${mobSel.cards}`);
+      assert.equal(Number(mobSel.badge), mobSel.cards);
+      await new Promise((r) => setTimeout(r, 150));
+      await snap("v6_mob_ios_dark_selected.png");
+
+      // Mobile Tab 4: Settings (Light mode preview too!)
+      await evalJs(`(() => {
+        document.querySelector('[data-mob-nav="settings"]').click();
+        document.getElementById('mobThemeRow').click();
+      })()`);
+      await new Promise((r) => setTimeout(r, 220));
+      await snap("v6_mob_ios_light_settings.png");
+
+      // Also snap Light Mode Browse on mobile to verify light theme polish!
+      await evalJs(`(() => {
+        document.querySelector('[data-mob-nav="browse"]').click();
+        document.querySelector('[data-filter="ge"]').click();
+        document.getElementById('onlySweetBtn').click();
+      })()`);
+      await new Promise((r) => setTimeout(r, 180));
+      await snap("v6_mob_ios_light_browse.png");
     }
 
     assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join("; ")}`);

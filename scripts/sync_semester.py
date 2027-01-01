@@ -457,7 +457,7 @@ def export_static_bundles(conn: sqlite3.Connection) -> dict[str, Any]:
         if has_syllabi_table:
             for sr in conn.execute(
                 """
-                SELECT jon_cou_sn, summary, obj_zh, grading_text, grading_explain,
+                SELECT jon_cou_sn, summary, obj_zh, grading_json, grading_text, grading_explain,
                        big_exam_pct, all_exam_pct, report_pct, participate_pct,
                        norms, book, has_outline
                 FROM syllabi WHERE sem_id = ?
@@ -556,6 +556,7 @@ def export_static_bundles(conn: sqlite3.Connection) -> dict[str, Any]:
                     _,
                     syl_summary,
                     syl_obj_zh,
+                    syl_grading_json,
                     syl_grading_text,
                     syl_grading_explain,
                     syl_big_exam_pct,
@@ -573,6 +574,12 @@ def export_static_bundles(conn: sqlite3.Connection) -> dict[str, Any]:
                     item["sylFull"] = syl_obj_zh[:600]
                 if syl_grading_text:
                     item["grading"] = syl_grading_text
+                try:
+                    g_parsed = json.loads(syl_grading_json) if syl_grading_json else []
+                    if g_parsed:
+                        item["gItems"] = [[x["name"], x["pct"]] for x in g_parsed]
+                except Exception:
+                    pass
                 if syl_grading_explain:
                     item["gradingExplain"] = syl_grading_explain[:360]
                 if syl_has_outline:

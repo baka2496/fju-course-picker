@@ -61,7 +61,7 @@
   };
 
   const DEFAULT_PREFS = {
-    dark: false,
+    dark: true,
     lastSem: '',
     majorDpt: '1R',
     siblingDpts: ['56'],
@@ -77,6 +77,16 @@
     personalNotes: {},
   };
 
+  const SWEET_RANK = {
+    極甜: 5,
+    甜: 4,
+    中偏甜: 3,
+    普通: 2,
+    兩極: 1,
+    未確認: 0,
+    偏硬: -2,
+  };
+
   // Runtime state
   let manifest = null;
   const semesterCache = {};
@@ -89,6 +99,7 @@
   let selectedIds = new Set();
   let lockedIds = new Set();
   let hideD1 = true;
+  let mobileTab = 'browse';
 
   // Filter state
   let activeCat = 'dept';
@@ -102,18 +113,8 @@
   let onlyNoExam = false;
   let onlyOpenExt = false;
   let onlyNoConflict = false;
-  let activeSlotFilter = null; // { day, periodIdx } or null
+  let activeSlotFilter = null;
   let visibleLimit = PAGE_CHUNK;
-
-  const SWEET_RANK = {
-    極甜: 5,
-    甜: 4,
-    中偏甜: 3,
-    普通: 2,
-    兩極: 1,
-    未確認: 0,
-    偏硬: -2,
-  };
 
   // --- Utilities ---
   function escapeHtml(str) {
@@ -124,12 +125,24 @@
       .replace(/"/g, '&quot;');
   }
 
+  function isMobileViewport() {
+    return window.innerWidth <= 960;
+  }
+
   function showToast(msg) {
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(window._fjuToastTimer);
     window._fjuToastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  function setMobileTab(tab) {
+    mobileTab = tab;
+    document.body.dataset.mobTab = tab;
+    document.querySelectorAll('#mobTabbar .mob-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mobNav === tab);
+    });
   }
 
   function loadPrefs() {
@@ -205,13 +218,8 @@
   function classifyCourse(c) {
     const major = prefs.majorDpt;
     const siblings = prefs.siblingDpts || [];
-
-    if ((major && c.dpt === major && c.reqSel === 'R') || isOwnMajorEthics(c)) {
-      return 'req';
-    }
-    if ((major && c.dpt === major) || siblings.includes(c.dpt)) {
-      return 'dept';
-    }
+    if ((major && c.dpt === major && c.reqSel === 'R') || isOwnMajorEthics(c)) return 'req';
+    if ((major && c.dpt === major) || siblings.includes(c.dpt)) return 'dept';
     if (isImCourse(c)) return 'im';
     if (isCsieCourse(c)) return 'csie';
     if (c.reqSel === 'G' || ['NT', 'PT', 'ST', 'DT'].includes(c.dpt)) return 'ge';
@@ -253,20 +261,13 @@
 
     const candidates = semData.courses.filter((c) => {
       if (c.div !== 'D') return false;
-      if (c.dpt === major && c.reqSel === 'R') {
-        return !gZh || c.deptName.includes(gZh);
-      }
-      if (isOwnMajorEthics(c)) {
-        return c.yMin <= prefs.grade && c.yMax >= prefs.grade;
-      }
+      if (c.dpt === major && c.reqSel === 'R') return !gZh || c.deptName.includes(gZh);
+      if (isOwnMajorEthics(c)) return c.yMin <= prefs.grade && c.yMax >= prefs.grade;
       return false;
     });
 
-    // Skip multi-section required courses (like A/B lab splits with identical sbj) so user chooses one
     const sbjCounts = new Map();
-    for (const c of candidates) {
-      sbjCounts.set(c.sbj, (sbjCounts.get(c.sbj) || 0) + 1);
-    }
+    for (const c of candidates) sbjCounts.set(c.sbj, (sbjCounts.get(c.sbj) || 0) + 1);
 
     const picked = [];
     const occupied = [];
@@ -279,7 +280,28 @@
     return picked;
   }
 
-  // --- Data loading (supports BOTH file:// and http(s)://) ---
+  // Visual grading bar classifier
+  function gradingSegmentClass(name) {
+    if (/期中|期末|小考|前測|口試/.test(name)) return 'exam';
+    if (/報告|專題|個案|展演/.test(name)) return 'report';
+    if (/作業|參與|實作|筆記|互評/.test(name)) return 'work';
+    return 'other';
+  }
+
+  function renderGradingBarHtml(c) {
+    if (!Array.isArray(c.gItems) || !c.gItems.length) return '';
+    const total = c.gItems.reduce((s, [, pct]) => s + pct, 0) || 100;
+    const segs = c.gItems
+      .map(([name, pct]) => {
+        const cls = gradingSegmentClass(name);
+        const w = Math.max(2, (pct / total) * 100).toFixed(1);
+        return `<div class="g-seg ${cls}" style="width:${w}%" title="${escapeHtml(`${name} ${pct}%`)}"></div>`;
+      })
+      .join('');
+    return `<div class="g-bar-wrap"><div class="g-bar" aria-label="官方配分比例彩條">${segs}</div></div>`;
+  }
+
+  // --- Data Loading ---
   function loadScript(src) {
     return new Promise((resolve, reject) => {
       const s = document.createElement('script');
@@ -317,9 +339,7 @@
   }
 
   async function loadSemesterData(semId, forceReload = false) {
-    if (!forceReload && semesterCache[semId]) {
-      return semesterCache[semId];
-    }
+    if (!forceReload && semesterCache[semId]) return semesterCache[semId];
     const bust = forceReload ? `?t=${Date.now()}` : '';
     await loadScript(`data/semesters/${encodeURIComponent(semId)}.js${bust}`);
     const data = window.__FJU_SEMESTERS__?.[semId];
@@ -334,13 +354,10 @@
       const resp = await fetch('/api/health', { cache: 'no-store' });
       if (!resp.ok) return;
       const data = await resp.json();
-      if (data?.ok) {
-        serverInfo = { available: true, fjusisAvailable: !!data.fjusisAvailable };
-      }
+      if (data?.ok) serverInfo = { available: true, fjusisAvailable: !!data.fjusisAvailable };
     } catch {}
   }
 
-  // --- Semester Activation & Migration ---
   function loadOrInitSemesterState(semId, semData) {
     selectedIds = new Set();
     lockedIds = new Set();
@@ -351,9 +368,7 @@
       try {
         const d = JSON.parse(raw);
         if (typeof d.hideD1 === 'boolean') hideD1 = d.hideD1;
-        for (const id of d.selectedIds || []) {
-          if (courseById.has(id)) selectedIds.add(id);
-        }
+        for (const id of d.selectedIds || []) if (courseById.has(id)) selectedIds.add(id);
         for (const id of d.lockedIds || []) {
           if (courseById.has(id)) {
             lockedIds.add(id);
@@ -364,7 +379,6 @@
       } catch {}
     }
 
-    // One-time migration from legacy 115-2 single-file picker
     if (semId === '115-2') {
       const legacyRaw = localStorage.getItem(LEGACY_V2_KEY);
       if (legacyRaw) {
@@ -375,8 +389,7 @@
             savePrefs();
           }
           if (typeof old.hideD1 === 'boolean') hideD1 = old.hideD1;
-          const defaults = getDefaultRequiredIds(semData);
-          for (const id of defaults) {
+          for (const id of getDefaultRequiredIds(semData)) {
             lockedIds.add(id);
             selectedIds.add(id);
           }
@@ -390,9 +403,7 @@
       }
     }
 
-    // Fresh semester: auto-load default single-section required courses for major+grade
-    const defaults = getDefaultRequiredIds(semData);
-    for (const id of defaults) {
+    for (const id of getDefaultRequiredIds(semData)) {
       lockedIds.add(id);
       selectedIds.add(id);
     }
@@ -400,7 +411,7 @@
   }
 
   async function switchSemester(semId, forceReload = false) {
-    document.getElementById('resultCount').textContent = `載入 ${semId} 全校課程資料庫中...`;
+    document.getElementById('resultCount').textContent = `載入 ${semId} 課程資料庫中...`;
     const data = await loadSemesterData(semId, forceReload);
     currentSemId = semId;
     currentSemData = data;
@@ -408,53 +419,54 @@
 
     prefs.lastSem = semId;
     savePrefs();
-
     loadOrInitSemesterState(semId, data);
 
-    // Reset transient filters on semester switch
     activeSlotFilter = null;
     visibleLimit = PAGE_CHUNK;
     populateDepartmentSelects(data);
-    renderSemSelect();
-    document.title = `輔大排課 ${semId}｜課程評鑑與配分`;
+    renderSemSelects();
+    document.title = `輔大排課 ${semId}｜課程配分與給分評鑑`;
     render();
   }
 
   function populateDepartmentSelects(semData) {
     const prefMajorSel = document.getElementById('prefMajorDpt');
-    const majorOpts = [];
-    for (const d of semData.departments || []) {
-      majorOpts.push(
-        `<option value="${escapeHtml(d.dpt)}">${escapeHtml(d.dpt)} ${escapeHtml(d.label)}</option>`
-      );
-    }
-    prefMajorSel.innerHTML = majorOpts.join('');
+    prefMajorSel.innerHTML = (semData.departments || [])
+      .map((d) => `<option value="${escapeHtml(d.dpt)}">${escapeHtml(d.dpt)} ${escapeHtml(d.label)}</option>`)
+      .join('');
     if (semData.departments.some((d) => d.dpt === prefs.majorDpt)) {
       prefMajorSel.value = prefs.majorDpt;
     }
   }
 
-  function renderSemSelect() {
-    const sel = document.getElementById('semSelect');
-    sel.innerHTML = (manifest?.semesters || [])
-      .map(
-        (s) =>
-          `<option value="${escapeHtml(s.semId)}">${escapeHtml(s.semId)}（${s.totalCourses.toLocaleString()} 門）</option>`
-      )
+  function renderSemSelects() {
+    const fullOpts = (manifest?.semesters || [])
+      .map((s) => `<option value="${escapeHtml(s.semId)}">${escapeHtml(s.semId)}（${s.totalCourses.toLocaleString()} 門）</option>`)
       .join('');
-    sel.value = currentSemId;
+    const shortOpts = (manifest?.semesters || [])
+      .map((s) => `<option value="${escapeHtml(s.semId)}">${escapeHtml(s.semId)}</option>`)
+      .join('');
+
+    const s1 = document.getElementById('semSelect');
+    const s2 = document.getElementById('mobSemSelect');
+    const s3 = document.getElementById('mobSettingsSemSelect');
+    s1.innerHTML = fullOpts;
+    s1.value = currentSemId;
+    s2.innerHTML = shortOpts;
+    s2.value = currentSemId;
+    s3.innerHTML = fullOpts;
+    s3.value = currentSemId;
+    document.getElementById('mobSelSemTag').textContent = currentSemId;
   }
 
-  // --- Selection & Conflict Logic ---
+  // --- Selection & Conflict ---
   function getConflicts(course) {
     if (!course.slots.length) return [];
     const conflicts = [];
     for (const id of selectedIds) {
       if (id === course.id) continue;
       const other = courseById.get(id);
-      if (other && slotsOverlap(course.slots, other.slots)) {
-        conflicts.push(other);
-      }
+      if (other && slotsOverlap(course.slots, other.slots)) conflicts.push(other);
     }
     return conflicts;
   }
@@ -464,7 +476,7 @@
     if (!c) return;
     if (selectedIds.has(id)) {
       if (lockedIds.has(id)) {
-        showToast(`「${c.name}」已鎖定，請先點課表上的鎖頭解鎖`);
+        showToast(`「${c.name}」已鎖定，請先解鎖`);
         return;
       }
       selectedIds.delete(id);
@@ -476,7 +488,7 @@
     const conflicts = getConflicts(c);
     const lockedConflict = conflicts.find((o) => lockedIds.has(o.id));
     if (lockedConflict) {
-      showToast(`與已鎖定必修「${lockedConflict.name}」衝堂，無法直接取代`);
+      showToast(`與已鎖定必修「${lockedConflict.name}」衝堂`);
       return;
     }
 
@@ -510,17 +522,14 @@
     if (!currentSemData) return;
     const defaults = getDefaultRequiredIds(currentSemData);
     if (!defaults.length) {
-      showToast(`在 ${currentSemId} 找不到系所 ${prefs.majorDpt}（${GRADE_ZH[prefs.grade]}年級）的單班必修`);
+      showToast(`找不到 ${currentSemId} 系所 ${prefs.majorDpt} 的單班必修`);
       return;
     }
     let added = 0;
     for (const id of defaults) {
       const c = courseById.get(id);
       if (!c) continue;
-      // Remove any unlocked conflicting course so required fits cleanly
-      for (const o of getConflicts(c)) {
-        if (!lockedIds.has(o.id)) selectedIds.delete(o.id);
-      }
+      for (const o of getConflicts(c)) if (!lockedIds.has(o.id)) selectedIds.delete(o.id);
       if (!selectedIds.has(id)) added++;
       selectedIds.add(id);
       lockedIds.add(id);
@@ -530,22 +539,23 @@
     showToast(`已鎖定帶入 ${defaults.length} 門本系必修（新增 ${added} 門）`);
   }
 
+  // --- Filtering & Ranking ---
   function isUnaddableCourse(c) {
-    // Keep already-selected or own-major grade-matched required courses visible in req/timetable
     if (selectedIds.has(c.id)) return false;
     const isOwnMajorReq = c.dpt === prefs.majorDpt && c.reqSel === 'R';
     if (activeCat === 'req' && isOwnMajorReq) {
       return (c.yMin > 0 && prefs.grade < c.yMin) || (c.yMax > 0 && prefs.grade > c.yMax);
     }
-    // System explicitly rejects adding (e.g. 拒退拒加 / 可退拒加: 資訊系統專題、專題(一)、導師時間、產業實習)
     if (c.kind && c.kind.includes('拒加')) return true;
-    // Grade restriction mismatch (only applies to undergraduate D/C divisions; G/T use grad years 1-2)
     if (c.div === 'D' || c.div === 'C') {
       if (c.yMin > 0 && prefs.grade < c.yMin) return true;
       if (c.yMax > 0 && prefs.grade > c.yMax) return true;
     }
-    // Other departments' advisor time / capstone thesis / internship with 0 external seats
-    if (c.dpt !== prefs.majorDpt && c.extCap === 0 && (c.name === '導師時間' || /專題[（(]?[一二三四]/.test(c.name) || /產業實習|畢業製作|畢業論文/.test(c.name))) {
+    if (
+      c.dpt !== prefs.majorDpt &&
+      c.extCap === 0 &&
+      (c.name === '導師時間' || /專題[（(]?[一二三四]/.test(c.name) || /產業實習|畢業製作|畢業論文/.test(c.name))
+    ) {
       return true;
     }
     return false;
@@ -576,7 +586,6 @@
     return score;
   }
 
-  // --- Filtering & Sorting across the 5 focused categories ---
   function getFilteredCourses() {
     if (!currentSemData) return [];
     const q = searchQuery.trim().toLowerCase();
@@ -639,10 +648,7 @@
     matches.sort((a, b) => {
       const aSlot = a.slots.length ? a.slots[0][0] * 100 + a.slots[0][1] : 9999;
       const bSlot = b.slots.length ? b.slots[0][0] * 100 + b.slots[0][1] : 9999;
-
-      if (sortMode === 'time') {
-        return aSlot - bSlot || a.code.localeCompare(b.code);
-      }
+      if (sortMode === 'time') return aSlot - bSlot || a.code.localeCompare(b.code);
       if (sortMode === 'openSeats') {
         if (b.extCap !== a.extCap) return b.extCap - a.extCap;
         return getRecommendationScore(b, lockedConflictSet.has(b.id)) - getRecommendationScore(a, lockedConflictSet.has(a.id));
@@ -659,34 +665,32 @@
         if (aEx !== bEx) return aEx - bEx;
         return getRecommendationScore(b, lockedConflictSet.has(b.id)) - getRecommendationScore(a, lockedConflictSet.has(a.id));
       }
-
-      // Default: 'smart' comprehensive recommendation (sweetness + low exam + open seats + no locked conflict)
       const diff =
         getRecommendationScore(b, lockedConflictSet.has(b.id)) -
         getRecommendationScore(a, lockedConflictSet.has(a.id));
       if (diff !== 0) return diff;
-      if (aSlot !== bSlot) return aSlot - bSlot;
-      return a.code.localeCompare(b.code);
+      return aSlot - bSlot || a.code.localeCompare(b.code);
     });
 
     return matches;
   }
 
-  // --- Render ---
+  // --- Main Render ---
   function render() {
     document.body.classList.toggle('dark', !!prefs.dark);
     document.getElementById('themeBtn').textContent = prefs.dark ? '淺色' : '深色';
+    document.getElementById('mobThemeState').textContent = prefs.dark ? '開啟' : '關閉';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', prefs.dark ? '#000000' : '#f2f2f7');
 
     if (!currentSemData) return;
 
     const allActive = [...selectedIds].map((id) => courseById.get(id)).filter(Boolean);
     const passedLookup = getPassedLookup();
 
-    // Credit & category breakdown
     let totalCr = 0;
     let deptCr = 0;
     let imCr = 0;
-    let csieCr = 0;
     let otherExtCr = 0;
     const geList = [];
     const peList = [];
@@ -697,31 +701,57 @@
       const cat = classifyCourse(c);
       if (cat === 'dept') deptCr += c.cr;
       else if (cat === 'im') imCr += c.cr;
-      else if (cat === 'csie') csieCr += c.cr;
-      else if (cat === 'other') otherExtCr += c.cr;
+      else if (cat === 'csie' || cat === 'other') otherExtCr += c.cr;
       else if (cat === 'ge') geList.push(c);
       if (c.dpt === 'AT') peList.push(c);
       if (isAlreadyPassed(c, passedLookup)) passedSelected.push(c);
     }
-    const extCr = imCr + csieCr + otherExtCr;
+    const extCr = imCr + otherExtCr;
     const T = prefs.targets;
+    const creditState = totalCr > T.maxCr ? 'err' : totalCr >= T.minCr ? 'ok' : '';
 
+    // Desktop meter
     const totEl = document.getElementById('statTotal');
     totEl.textContent = `${totalCr} / ${T.maxCr} 學分`;
-    totEl.className = `credit-pill ${totalCr > T.maxCr ? 'err' : totalCr >= T.minCr ? 'ok' : ''}`;
-
+    totEl.className = `credit-pill ${creditState}`;
     document.getElementById('statDept').textContent = `+${deptCr}`;
     document.getElementById('lblDeptGoal').textContent = String(T.deptGoal);
-
     const imEl = document.getElementById('statIm');
     imEl.textContent = `+${extCr}`;
     imEl.className = extCr > T.extGoal ? 'warn' : '';
     document.getElementById('lblExtGoal').textContent = String(T.extGoal);
-
     const geEl = document.getElementById('statGe');
     geEl.textContent = String(geList.length);
     geEl.className = geList.length > T.geMax ? 'err' : '';
     document.getElementById('lblGeMax').textContent = String(T.geMax);
+
+    // Mobile credit summary mirrors
+    const mobTot = document.getElementById('mobStatTotal');
+    mobTot.textContent = `${totalCr} / ${T.maxCr} 學分`;
+    mobTot.className = `mob-sum-big ${creditState}`;
+    document.getElementById('mobStatDept').textContent = `+${deptCr}`;
+    document.getElementById('mobLblDept').textContent = String(T.deptGoal);
+    const mobIm = document.getElementById('mobStatIm');
+    mobIm.textContent = `+${extCr}`;
+    mobIm.className = extCr > T.extGoal ? 'warn' : '';
+    document.getElementById('mobLblExt').textContent = String(T.extGoal);
+    const mobGe = document.getElementById('mobStatGe');
+    mobGe.textContent = String(geList.length);
+    mobGe.className = geList.length > T.geMax ? 'err' : '';
+    document.getElementById('mobLblGe').textContent = String(T.geMax);
+
+    const mobJump = document.getElementById('mobCreditBadge');
+    mobJump.textContent = `${totalCr}/${T.maxCr} 學分`;
+    mobJump.className = `ios-pill-btn credit-jump ${creditState}`;
+
+    document.getElementById('mobSelCountBadge').textContent = String(allActive.length);
+    const mobSelTot = document.getElementById('mobSelTotal');
+    mobSelTot.textContent = `${totalCr} / ${T.maxCr} 學分（共 ${allActive.length} 門）`;
+    mobSelTot.className = `mob-sum-big ${creditState}`;
+    document.getElementById('mobSelSub').innerHTML =
+      `<span>系選 <b>+${deptCr}</b>/${T.deptGoal}</span>` +
+      `<span>資管 <b class="${extCr > T.extGoal ? 'warn' : ''}">+${extCr}</b>/${T.extGoal}</span>` +
+      `<span>通識 <b class="${geList.length > T.geMax ? 'err' : ''}">${geList.length}</b>/${T.geMax}</span>`;
 
     // Warnings
     const tips = [];
@@ -736,15 +766,18 @@
       tips.push(`注意：${passedSelected.map((c) => c.name).join('、')} 在匯入紀錄中已修過`);
     }
 
-    const tipBar = document.getElementById('tipBar');
-    if (tips.length) {
-      tipBar.innerHTML = tips.map((t) => `<span>• ${escapeHtml(t)}</span>`).join('');
-      tipBar.classList.remove('hidden');
-    } else {
-      tipBar.classList.add('hidden');
+    const tipsHtml = tips.map((t) => `<span>• ${escapeHtml(t)}</span>`).join('');
+    for (const barId of ['tipBar', 'mobSelTips']) {
+      const bar = document.getElementById(barId);
+      if (tips.length) {
+        bar.innerHTML = tipsHtml;
+        bar.classList.remove('hidden');
+      } else {
+        bar.classList.add('hidden');
+      }
     }
 
-    // Filter controls active state
+    // Filter button active states
     document.querySelectorAll('#catPills .seg').forEach((b) => {
       b.classList.toggle('active', b.dataset.filter === activeCat);
     });
@@ -756,6 +789,7 @@
     document.querySelectorAll('#dayGroup .day-btn').forEach((b) => {
       b.classList.toggle('active', !activeSlotFilter && b.dataset.day === dayFilter);
     });
+
     const unaddBtn = document.getElementById('hideUnaddableBtn');
     unaddBtn.classList.toggle('active', hideUnaddable);
     unaddBtn.textContent = hideUnaddable ? '✓ 排除不可加選' : '排除不可加選';
@@ -766,6 +800,11 @@
     document.getElementById('onlyNoExamBtn').classList.toggle('active', onlyNoExam);
     document.getElementById('onlyOpenBtn').classList.toggle('active', onlyOpenExt);
     document.getElementById('noConflictBtn').classList.toggle('active', onlyNoConflict);
+
+    document.getElementById('sortSelect').value = sortMode;
+    document.getElementById('mobSortSelect').value = sortMode;
+    document.getElementById('divSelect').value = divFilter;
+    document.getElementById('mobDivSelect').value = divFilter;
 
     const slotChip = document.getElementById('slotChip');
     if (activeSlotFilter) {
@@ -778,12 +817,13 @@
 
     renderTimetable(allActive);
     renderCourseList(passedLookup);
+    renderMobileSelectedList(allActive);
   }
 
   function renderTimetable(allActive) {
     const showD1 = !hideD1 || allActive.some((c) => hasD1(c));
-    let maxEvening = 8; // default up to D8
-    let maxDay = 4; // Mon..Fri
+    let maxEvening = 8;
+    let maxDay = 4;
     for (const c of allActive) {
       for (const [d, p] of c.slots) {
         if (p > maxEvening) maxEvening = p;
@@ -795,8 +835,8 @@
     const rowByPeriodIdx = new Map(periods.map((p, r) => [p.idx, r + 2]));
 
     const grid = document.getElementById('ttGrid');
-    grid.style.gridTemplateColumns = `58px repeat(${dayCount}, minmax(82px, 1fr))`;
-    grid.style.gridTemplateRows = `30px repeat(${periods.length}, minmax(46px, 1fr))`;
+    grid.style.gridTemplateColumns = `56px repeat(${dayCount}, minmax(82px, 1fr))`;
+    grid.style.gridTemplateRows = `28px repeat(${periods.length}, minmax(44px, 1fr))`;
     grid.innerHTML = '';
 
     const corner = document.createElement('div');
@@ -839,6 +879,7 @@
             activeSlotFilter = null;
           } else {
             activeSlotFilter = { day: d, periodIdx: p.idx };
+            if (isMobileViewport()) setMobileTab('browse');
           }
           visibleLimit = PAGE_CHUNK;
           document.getElementById('rightScroll').scrollTop = 0;
@@ -859,13 +900,10 @@
       const isLocked = lockedIds.has(c.id);
 
       const byDay = {};
-      for (const [d, p] of c.slots) {
-        (byDay[d] = byDay[d] || []).push(p);
-      }
+      for (const [d, p] of c.slots) (byDay[d] = byDay[d] || []).push(p);
       for (const [dayStr, pArr] of Object.entries(byDay)) {
         const d = Number(dayStr);
         pArr.sort((a, b) => a - b);
-        // Split into contiguous vertical runs if a day has non-adjacent periods
         const runs = [];
         let run = [pArr[0]];
         for (let i = 1; i < pArr.length; i++) {
@@ -885,7 +923,7 @@
           wrap.style.gridColumn = String(d + 2);
           wrap.style.gridRow = `${startRow} / span ${rArr.length}`;
           wrap.innerHTML = `
-            <div class="blk cat-${blockCls}" title="${escapeHtml(`${c.name}｜${c.code}｜${c.teacher}｜${c.room}`)}">
+            <div class="blk cat-${blockCls}" data-open-sheet="${escapeHtml(c.id)}" title="${escapeHtml(`${c.name}｜${c.code}｜${c.teacher}｜${c.room}`)}">
               <div>
                 <div class="blk-top">
                   <span class="blk-name">${escapeHtml(c.name)}</span>
@@ -894,7 +932,7 @@
                     ${isLocked ? '' : `<button class="blk-x" data-rm="${escapeHtml(c.id)}" title="移除">×</button>`}
                   </span>
                 </div>
-                <div class="blk-sub">${escapeHtml(c.teacher)} · ${escapeHtml(c.room)}</div>
+                <div class="blk-sub">${escapeHtml(c.room !== '教室未定' ? c.room : c.teacher)}</div>
               </div>
               <div class="blk-cr">
                 <span>${c.cr} 學分</span>
@@ -918,6 +956,11 @@
         toggleLock(btn.dataset.lock);
       };
     });
+    grid.querySelectorAll('[data-open-sheet]').forEach((blk) => {
+      blk.onclick = () => {
+        if (isMobileViewport()) openCourseSheet(blk.dataset.openSheet);
+      };
+    });
 
     const fb = document.getElementById('floatingBox');
     if (floating.length) {
@@ -938,6 +981,98 @@
     }
   }
 
+  function openCourseSheet(courseId) {
+    const c = courseById.get(courseId);
+    if (!c) return;
+    const isLocked = lockedIds.has(c.id);
+    const whatText = c.shortWhat || c.sylSummary || '官方大綱尚未上傳（未確認）';
+    const gradeText = c.grading || c.shortGrade || '官方配分尚未填寫（未確認）';
+    const sw = c.sweet || '未確認';
+    const reviewText = c.review ? `【${sw}${c.load ? '・' + c.load : ''}】${c.review}（${c.reviewSrc || '公開評價'}）` : '尚無公開評價（未確認）';
+
+    document.getElementById('sheetTitle').textContent = c.name;
+    document.getElementById('sheetSub').textContent = `${c.deptName} · ${c.teacher} · ${c.timeText} · ${c.room} · ${c.cr} 學分`;
+    document.getElementById('sheetBody').innerHTML = `
+      <div><b>選課代碼：</b><span class="mono">${escapeHtml(c.code)}</span>（${escapeHtml(c.kind)}）</div>
+      ${renderGradingBarHtml(c)}
+      <div><b>在幹嘛：</b>${escapeHtml(whatText)}</div>
+      <div><b>配分：</b>${escapeHtml(gradeText)}</div>
+      <div><b>老師給分：</b>${escapeHtml(reviewText)}</div>
+      ${c.gradingExplain ? `<div><b>評量說明：</b>${escapeHtml(c.gradingExplain)}</div>` : ''}
+    `;
+    document.getElementById('sheetActions').innerHTML = `
+      <button type="button" class="ios-cta" id="sheetCopyBtn">複製代碼</button>
+      <button type="button" class="ios-cta" id="sheetLockBtn">${isLocked ? '🔓 解除鎖定' : '🔒 鎖定此課'}</button>
+      ${
+        isLocked
+          ? ''
+          : '<button type="button" class="ios-cta danger" id="sheetRmBtn" style="grid-column:1/-1">從課表移除</button>'
+      }
+    `;
+    document.getElementById('sheetCopyBtn').onclick = () => copyText(c.code, `已複製代碼 ${c.code}`);
+    document.getElementById('sheetLockBtn').onclick = () => {
+      toggleLock(c.id);
+      openCourseSheet(c.id);
+    };
+    const rmBtn = document.getElementById('sheetRmBtn');
+    if (rmBtn) {
+      rmBtn.onclick = () => {
+        toggleCourse(c.id);
+        closeCourseSheet();
+      };
+    }
+    document.getElementById('courseSheetBackdrop').classList.remove('hidden');
+  }
+
+  function closeCourseSheet() {
+    document.getElementById('courseSheetBackdrop').classList.add('hidden');
+  }
+
+  function renderMobileSelectedList(allActive) {
+    const box = document.getElementById('mobSelectedList');
+    if (!allActive.length) {
+      box.innerHTML = '<div class="empty-state">目前還沒有選課，切換到底部「找課」挑選課程吧！</div>';
+      return;
+    }
+    const sorted = [...allActive].sort((a, b) => {
+      const aL = lockedIds.has(a.id) ? 0 : 1;
+      const bL = lockedIds.has(b.id) ? 0 : 1;
+      if (aL !== bL) return aL - bL;
+      return a.code.localeCompare(b.code);
+    });
+    box.innerHTML = sorted
+      .map((c) => {
+        const isLocked = lockedIds.has(c.id);
+        return `
+          <div class="sel-card">
+            <div class="sel-card-top">
+              <div>
+                <div class="c-name">${escapeHtml(c.name)} ${isLocked ? '🔒' : ''}</div>
+                <div class="c-meta">${escapeHtml(c.deptName)} · ${escapeHtml(c.teacher)} · ${escapeHtml(c.timeText)} · ${escapeHtml(c.room)}</div>
+              </div>
+              <span class="tag t-meta">${c.cr} 學分</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted)">代碼：<span class="mono" style="color:var(--fg);font-weight:700">${escapeHtml(c.code)}</span> · ${escapeHtml(c.kind)}</div>
+            <div class="sel-card-actions">
+              <button type="button" class="btn" data-sel-copy="${escapeHtml(c.code)}">複製代碼</button>
+              <button type="button" class="btn" data-sel-lock="${escapeHtml(c.id)}">${isLocked ? '解鎖' : '鎖定'}</button>
+              ${isLocked ? '' : `<button type="button" class="btn" style="color:var(--danger)" data-sel-rm="${escapeHtml(c.id)}">移除</button>`}
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    box.querySelectorAll('[data-sel-copy]').forEach((b) => {
+      b.onclick = () => copyText(b.dataset.selCopy, `已複製代碼 ${b.dataset.selCopy}`);
+    });
+    box.querySelectorAll('[data-sel-lock]').forEach((b) => {
+      b.onclick = () => toggleLock(b.dataset.selLock);
+    });
+    box.querySelectorAll('[data-sel-rm]').forEach((b) => {
+      b.onclick = () => toggleCourse(b.dataset.selRm);
+    });
+  }
+
   function renderCourseList(passedLookup) {
     const matches = getFilteredCourses();
     const scroller = document.getElementById('rightScroll');
@@ -949,7 +1084,6 @@
     document.getElementById('resultCount').textContent =
       `${crossHint}顯示 ${shown} / 共 ${matches.length.toLocaleString()} 門（${currentSemId}）`;
 
-    // Contextual info banner for IM tab
     if (activeCat === 'im' && !searchQuery.trim() && !activeSlotFilter) {
       const allIm = currentSemData.courses.filter((c) => (divFilter === 'ALL' || c.div === divFilter) && classifyCourse(c) === 'im');
       const addableIm = allIm.filter((c) => !c.kind.includes('拒加'));
@@ -1005,16 +1139,16 @@
       let seatLabel;
       let seatCls;
       if (c.dpt === prefs.majorDpt) {
-        seatLabel = `外系 ${c.extCap} (本組 ${c.cap})`;
+        seatLabel = `本組 ${c.cap}`;
         seatCls = 'seat-own';
       } else if (c.extCap === 0) {
-        seatLabel = `外系 0 / ${c.cap}`;
+        seatLabel = `外系 0/${c.cap}`;
         seatCls = 'seat-zero';
       } else if (c.extCap <= 15) {
-        seatLabel = `外系 ${c.extCap} / ${c.cap}`;
+        seatLabel = `外系 ${c.extCap}/${c.cap}`;
         seatCls = 'seat-low';
       } else {
-        seatLabel = `外系 ${c.extCap} / ${c.cap}`;
+        seatLabel = `外系 ${c.extCap}/${c.cap}`;
         seatCls = 'seat-open';
       }
 
@@ -1024,11 +1158,10 @@
         c.kind === '不代入' || (c.kind && c.kind.includes('拒加'))
           ? `<span class="tag t-req">${escapeHtml(c.kind)}</span>`
           : '';
-      const dkBadge = c.code.startsWith('DK') ? '<span class="tag t-im" title="學分學程合開班，選課前請確認是否另收學分費">學程合開(留意學分費)</span>' : '';
+      const dkBadge = c.code.startsWith('DK') ? '<span class="tag t-im" title="學分學程合開班，選課前請確認是否另收學分費">學程合開</span>' : '';
       const passedBadge = passed ? '<span class="tag t-passed">✓ 已修過</span>' : '';
       const termBadge = c.term === '學年' ? '<span class="tag t-meta">學年課</span>' : '';
 
-      // Teacher grading generosity badge
       const sw = c.sweet || '未確認';
       let sweetCls = 't-sweet-unk';
       let sweetLabel = '給分未確認';
@@ -1044,17 +1177,12 @@
       }
       const sweetBadge = `<span class="tag ${sweetCls}" title="綜合公開學生評價（Dcard／PTT）">${sweetLabel}</span>`;
 
-      // Official exam proportion quick badge
       let examBadge = '';
       if (c.sylStatus === 'ok' && typeof c.examPct === 'number') {
-        if (c.examPct === 0) {
-          examBadge = '<span class="tag t-noexam" title="官方大綱期中與期末考配分為 0%">無期中期末考</span>';
-        } else {
-          examBadge = `<span class="tag t-meta" title="官方大綱期中考＋期末考合計佔比">期中/期末 ${c.examPct}%</span>`;
-        }
+        if (c.examPct === 0) examBadge = '<span class="tag t-noexam">無期中期末考</span>';
+        else examBadge = `<span class="tag t-meta">期中/期末 ${c.examPct}%</span>`;
       }
 
-      // Build the 3 core visible lines: (1) 在幹嘛 (2) 官方配分 (3) 老師給分口碑
       const whatText = c.shortWhat || c.sylSummary || (c.sylStatus === 'empty' ? `官方 ${currentSemId} 大綱尚未上傳（未確認）` : `尚未同步官方大綱（未確認）`);
       let gradeText = '';
       let gradeHasOfficial = false;
@@ -1062,7 +1190,7 @@
         gradeHasOfficial = true;
         gradeText = c.grading;
       } else if (c.shortGrade) {
-        gradeText = `${c.shortGrade}`;
+        gradeText = c.shortGrade;
       } else if (c.sylStatus === 'empty') {
         gradeText = `官方 ${currentSemId} 配分尚未填寫（未確認）`;
       } else {
@@ -1082,38 +1210,33 @@
       const card = document.createElement('div');
       card.className = `card ${checked ? 'checked' : ''}`;
       card.innerHTML = `
-        <label class="card-main">
-          <input type="checkbox" ${checked ? 'checked' : ''} ${isLocked ? 'disabled' : ''} />
-          <div class="c-body">
-            <div class="c-row1">
-              <div class="c-title-wrap">
-                <span class="c-name">${escapeHtml(c.name)}</span>
-                <span class="tag ${tg.cls}">${tg.text}${escapeHtml(geTagExtra)}</span>
-                ${sweetBadge}${examBadge}${kindBadge}${dkBadge}${termBadge}${langBadge}${passedBadge}
-              </div>
-              <div class="c-right">
-                <span class="seat-pill ${seatCls}" title="系統外系名額／總人數">${escapeHtml(seatLabel)}</span>
-                <span class="c-cr">${c.cr} 學分</span>
-              </div>
-            </div>
-            <div class="c-meta">${escapeHtml(c.deptName)} · ${escapeHtml(c.teacher)} · ${escapeHtml(c.timeText)} · ${escapeHtml(c.room)}</div>
-            <div class="c-brief">
-              <div class="c-brief-row"><b>在幹嘛：</b><span>${escapeHtml(whatText)}</span></div>
-              <div class="c-brief-row"><b>配分：</b><span class="${gradeHasOfficial ? 'grade-strong' : ''}">${escapeHtml(gradeText)}</span></div>
-              <div class="c-brief-row"><b>老師給分：</b><span class="${reviewCls}">${escapeHtml(reviewText)}</span></div>
-              ${userNote ? `<div class="c-brief-row"><b>我的筆記：</b><span>${escapeHtml(userNote)}</span></div>` : ''}
-            </div>
-            ${
-              conflicts.length
-                ? `<div class="c-swap">${
-                    hasLockedConflict
-                      ? `⛔ 與已鎖定必修「${escapeHtml(conflicts.filter((x) => lockedIds.has(x.id)).map((x) => x.name).join('、'))}」衝堂`
-                      : `↺ 勾選將自動換掉「${escapeHtml(conflicts.map((x) => x.name).join('、'))}」`
-                  }</div>`
-                : ''
-            }
+        <div class="card-head">
+          <div class="c-title-col">
+            <div class="c-name">${escapeHtml(c.name)}</div>
+            <div class="c-meta">${escapeHtml(c.deptName)} · ${escapeHtml(c.teacher)} · ${escapeHtml(c.timeText)} · ${escapeHtml(c.room)} · ${c.cr} 學分</div>
           </div>
-        </label>
+          <button type="button" class="ios-add-btn ${checked ? 'checked' : ''}" data-toggle-id="${escapeHtml(c.id)}" ${isLocked ? 'disabled title="已鎖定必修"' : `title="${checked ? '從課表移除' : '加入課表'}"`} aria-pressed="${checked ? 'true' : 'false'}">${checked ? '✓' : '＋'}</button>
+        </div>
+        <div class="c-badges">
+          <span class="tag ${tg.cls}">${tg.text}${escapeHtml(geTagExtra)}</span>
+          ${sweetBadge}${examBadge}<span class="seat-pill ${seatCls}">${escapeHtml(seatLabel)}</span>${kindBadge}${dkBadge}${termBadge}${langBadge}${passedBadge}
+        </div>
+        ${renderGradingBarHtml(c)}
+        <div class="c-brief">
+          <div class="c-brief-row"><b>在幹嘛：</b><span>${escapeHtml(whatText)}</span></div>
+          <div class="c-brief-row"><b>配分：</b><span class="${gradeHasOfficial ? 'grade-strong' : ''}">${escapeHtml(gradeText)}</span></div>
+          <div class="c-brief-row"><b>老師給分：</b><span class="${reviewCls}">${escapeHtml(reviewText)}</span></div>
+          ${userNote ? `<div class="c-brief-row"><b>我的筆記：</b><span>${escapeHtml(userNote)}</span></div>` : ''}
+        </div>
+        ${
+          conflicts.length
+            ? `<div class="c-swap">${
+                hasLockedConflict
+                  ? `⛔ 與已鎖定必修「${escapeHtml(conflicts.filter((x) => lockedIds.has(x.id)).map((x) => x.name).join('、'))}」衝堂`
+                  : `↺ 加入將自動換掉「${escapeHtml(conflicts.map((x) => x.name).join('、'))}」`
+              }</div>`
+            : ''
+        }
         <details class="c-more">
           <summary>完整大綱、配分細則與筆記 ▾</summary>
           <div class="more-box">
@@ -1139,7 +1262,7 @@
           </div>
         </details>`;
 
-      card.querySelector('input[type="checkbox"]').onchange = () => toggleCourse(c.id);
+      card.querySelector('[data-toggle-id]').onclick = () => toggleCourse(c.id);
       card.querySelector('[data-copy-code]').onclick = () => copyText(c.code, `已複製代碼 ${c.code}`);
       card.querySelector('[data-note-code]').onchange = (e) => {
         const val = e.target.value.trim();
@@ -1234,13 +1357,13 @@
     const ctx = canvas.getContext('2d');
     ctx.scale(dpr, dpr);
 
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#f2f2f7';
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 23px "Microsoft JhengHei", sans-serif';
+    ctx.fillStyle = '#000000';
+    ctx.font = 'bold 23px "PingFang TC", "Microsoft JhengHei", sans-serif';
     ctx.fillText(`輔大 ${currentSemId} 課表｜共 ${totalCr} 學分`, 28, 42);
-    ctx.fillStyle = '#64748b';
-    ctx.font = '13px "Microsoft JhengHei", sans-serif';
+    ctx.fillStyle = '#6c6c70';
+    ctx.font = '13px "PingFang TC", "Microsoft JhengHei", sans-serif';
     ctx.fillText('紅＝必修｜藍＝系選｜橘＝資管｜紫＝體英國｜綠＝通識', 28, 68);
 
     const gx = 28;
@@ -1248,14 +1371,14 @@
     const colW = (W - 56 - timeW) / dayCount;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(gx, gy, W - 56, headH + periods.length * rowH);
-    ctx.strokeStyle = '#cbd5e1';
+    ctx.strokeStyle = '#d1d1d6';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(gx, gy, W - 56, headH + periods.length * rowH);
 
-    ctx.fillStyle = '#f1f5f9';
+    ctx.fillStyle = '#f2f2f7';
     ctx.fillRect(gx, gy, W - 56, headH);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 14px "Microsoft JhengHei", sans-serif';
+    ctx.fillStyle = '#000000';
+    ctx.font = 'bold 14px "PingFang TC", "Microsoft JhengHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('節次', gx + timeW / 2, gy + 25);
 
@@ -1264,44 +1387,44 @@
         .filter((c) => c.slots.length && c.slots[0][0] === idx)
         .reduce((s, c) => s + c.cr, 0);
       const x = gx + timeW + idx * colW;
-      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeStyle = '#e5e5ea';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(x, gy);
       ctx.lineTo(x, gy + headH + periods.length * rowH);
       ctx.stroke();
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#000000';
       ctx.fillText(`星期${DAYS[idx]} (${dc}學分)`, x + colW / 2, gy + 25);
     }
 
     periods.forEach((p, r) => {
       const y = gy + headH + r * rowH;
       if (p.id === 'DN') {
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = '#f9f9fb';
         ctx.fillRect(gx, y, W - 56, rowH);
       }
-      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeStyle = '#e5e5ea';
       ctx.beginPath();
       ctx.moveTo(gx, y);
       ctx.lineTo(gx + W - 56, y);
       ctx.stroke();
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 13.5px "Microsoft JhengHei", sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.font = 'bold 13.5px "PingFang TC", "Microsoft JhengHei", sans-serif';
       ctx.fillText(p.label, gx + timeW / 2, y + 34);
-      ctx.fillStyle = '#64748b';
-      ctx.font = '11.5px "Microsoft JhengHei", sans-serif';
+      ctx.fillStyle = '#6c6c70';
+      ctx.font = '11.5px "PingFang TC", "Microsoft JhengHei", sans-serif';
       ctx.fillText(p.time, gx + timeW / 2, y + 54);
     });
 
     const styles = {
-      req: { bg: '#fff1f2', border: '#e11d48', text: '#be123c' },
-      dept: { bg: '#eff6ff', border: '#2563eb', text: '#1d4ed8' },
-      im: { bg: '#fffbeb', border: '#d97706', text: '#b45309' },
-      csie: { bg: '#ecfeff', border: '#0891b2', text: '#0e7490' },
-      core: { bg: '#f5f3ff', border: '#7c3aed', text: '#6d28d9' },
-      ge: { bg: '#ecfdf5', border: '#059669', text: '#047857' },
-      other: { bg: '#fdf2f8', border: '#db2777', text: '#be185d' },
-      zero: { bg: '#f1f5f9', border: '#64748b', text: '#475569' },
+      req: { bg: '#fff1f0', border: '#ff3b30', text: '#d70015' },
+      dept: { bg: '#eef6ff', border: '#007aff', text: '#005bb5' },
+      im: { bg: '#fff7eb', border: '#ff9500', text: '#b25000' },
+      csie: { bg: '#ecfeff', border: '#00a8c6', text: '#0e7490' },
+      core: { bg: '#f8f0ff', border: '#af52de', text: '#8944ab' },
+      ge: { bg: '#eefbf1', border: '#34c759', text: '#248a3d' },
+      other: { bg: '#fff0f3', border: '#ff2d55', text: '#c41038' },
+      zero: { bg: '#f2f2f7', border: '#8e8e93', text: '#636366' },
     };
 
     ctx.textAlign = 'left';
@@ -1328,23 +1451,23 @@
         ctx.fillRect(x, y, w, h);
         ctx.fillStyle = st.border;
         ctx.fillRect(x, y, 4.5, h);
-        ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 13px "Microsoft JhengHei", sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 13px "PingFang TC", "Microsoft JhengHei", sans-serif';
         ctx.fillText(c.name.slice(0, 14), x + 11, y + 22);
-        ctx.fillStyle = '#475569';
-        ctx.font = '11.5px "Microsoft JhengHei", sans-serif';
+        ctx.fillStyle = '#6c6c70';
+        ctx.font = '11.5px "PingFang TC", "Microsoft JhengHei", sans-serif';
         ctx.fillText(`${c.teacher} · ${c.room}`.slice(0, 20), x + 11, y + 41);
         ctx.fillStyle = st.text;
-        ctx.font = 'bold 11.5px "Microsoft JhengHei", sans-serif';
+        ctx.font = 'bold 11.5px "PingFang TC", "Microsoft JhengHei", sans-serif';
         ctx.fillText(`${c.cr} 學分`, x + 11, y + 59);
-        ctx.fillStyle = '#64748b';
+        ctx.fillStyle = '#8e8e93';
         ctx.font = '10.5px Consolas, monospace';
         ctx.fillText(c.code, x + 11, y + h - 9);
       }
     }
 
-    ctx.fillStyle = '#475569';
-    ctx.font = '12px "Microsoft JhengHei", sans-serif';
+    ctx.fillStyle = '#6c6c70';
+    ctx.font = '12px "PingFang TC", "Microsoft JhengHei", sans-serif';
     const foot = floating.length
       ? `不佔節次：${floating.map((c) => `${c.name}(${c.code}・${c.cr}學分)`).join('、')}`
       : `學期資料庫：${currentSemId}（同步時間：${currentSemData.syncedAt.slice(0, 16).replace('T', ' ')}）`;
@@ -1356,7 +1479,7 @@
     a.click();
   }
 
-  // --- Modals: Semester Sync & Settings / FJU-SIS-MCP ---
+  // --- Modals ---
   function openSyncModal() {
     const box = document.getElementById('semListBox');
     box.innerHTML = (manifest?.semesters || [])
@@ -1436,19 +1559,13 @@
       const statusText = String(r.passFlag || r.status || r.scoreText || rawScore || '').toUpperCase();
 
       let isPass = true;
-      if (!Number.isNaN(numScore)) {
-        isPass = numScore >= 60;
-      } else if (statusText.includes('不及格') || statusText === 'F' || statusText === 'N' || statusText.includes('扣考') || statusText.includes('停修')) {
+      if (!Number.isNaN(numScore)) isPass = numScore >= 60;
+      else if (statusText.includes('不及格') || statusText === 'F' || statusText === 'N' || statusText.includes('扣考') || statusText.includes('停修')) {
         isPass = false;
       }
       if (!isPass) continue;
 
-      passed.push({
-        sbj,
-        code,
-        name,
-        credit: Number(r.credit || r.cr || 0),
-      });
+      passed.push({ sbj, code, name, credit: Number(r.credit || r.cr || 0) });
     }
     return passed;
   }
@@ -1457,9 +1574,9 @@
     document.getElementById(id).classList.add('hidden');
   }
 
-  // --- Event Binding ---
+  // --- Events ---
   function bindEvents() {
-    document.getElementById('semSelect').onchange = async (e) => {
+    const onSemChange = async (e) => {
       try {
         await switchSemester(e.target.value);
         showToast(`已切換至 ${e.target.value} 學期資料庫`);
@@ -1467,24 +1584,53 @@
         showToast(err.message);
       }
     };
+    document.getElementById('semSelect').onchange = onSemChange;
+    document.getElementById('mobSemSelect').onchange = onSemChange;
+    document.getElementById('mobSettingsSemSelect').onchange = onSemChange;
 
-    document.getElementById('themeBtn').onclick = () => {
+    const toggleTheme = () => {
       prefs.dark = !prefs.dark;
       savePrefs();
       render();
     };
+    document.getElementById('themeBtn').onclick = toggleTheme;
+    document.getElementById('mobThemeRow').onclick = toggleTheme;
 
     document.getElementById('copyAllBtn').onclick = copyAllCodes;
-    document.getElementById('exportPngBtn').onclick = exportPng;
-    document.getElementById('loadReqBtn').onclick = loadDefaultRequired;
+    document.getElementById('mobCopyBtn').onclick = copyAllCodes;
+    document.getElementById('mobSelCopyBtn').onclick = copyAllCodes;
 
-    document.getElementById('clearBtn').onclick = () => {
-      for (const id of [...selectedIds]) {
-        if (!lockedIds.has(id)) selectedIds.delete(id);
-      }
+    document.getElementById('exportPngBtn').onclick = exportPng;
+    document.getElementById('mobExportBtn').onclick = exportPng;
+    document.getElementById('mobSelPngBtn').onclick = exportPng;
+
+    document.getElementById('loadReqBtn').onclick = loadDefaultRequired;
+    document.getElementById('mobLoadReqRow').onclick = () => {
+      loadDefaultRequired();
+      setMobileTab('timetable');
+    };
+
+    const clearUnlocked = () => {
+      for (const id of [...selectedIds]) if (!lockedIds.has(id)) selectedIds.delete(id);
       saveSemesterState();
       render();
       showToast('已清空所有未鎖定自選課程');
+    };
+    document.getElementById('clearBtn').onclick = clearUnlocked;
+    document.getElementById('mobClearRow').onclick = clearUnlocked;
+
+    // Mobile tab bar & shortcuts
+    document.querySelectorAll('#mobTabbar .mob-tab').forEach((b) => {
+      b.onclick = () => setMobileTab(b.dataset.mobNav);
+    });
+    document.getElementById('mobCreditBadge').onclick = () => setMobileTab('timetable');
+    document.getElementById('mobOpenSyncBtn').onclick = openSyncModal;
+    document.getElementById('mobOpenPrefsBtn').onclick = openSettingsModal;
+
+    // Course Bottom Sheet close
+    document.getElementById('closeSheetBtn').onclick = closeCourseSheet;
+    document.getElementById('courseSheetBackdrop').onclick = (e) => {
+      if (e.target.id === 'courseSheetBackdrop') closeCourseSheet();
     };
 
     document.querySelectorAll('#catPills .seg').forEach((b) => {
@@ -1516,19 +1662,23 @@
       }, 90);
     };
 
-    document.getElementById('sortSelect').onchange = (e) => {
+    const onSortChange = (e) => {
       sortMode = e.target.value;
       visibleLimit = PAGE_CHUNK;
       document.getElementById('rightScroll').scrollTop = 0;
       render();
     };
+    document.getElementById('sortSelect').onchange = onSortChange;
+    document.getElementById('mobSortSelect').onchange = onSortChange;
 
-    document.getElementById('divSelect').onchange = (e) => {
+    const onDivChange = (e) => {
       divFilter = e.target.value;
       visibleLimit = PAGE_CHUNK;
       document.getElementById('rightScroll').scrollTop = 0;
       render();
     };
+    document.getElementById('divSelect').onchange = onDivChange;
+    document.getElementById('mobDivSelect').onchange = onDivChange;
 
     document.querySelectorAll('#dayGroup .day-btn').forEach((b) => {
       b.onclick = () => {
@@ -1546,7 +1696,6 @@
       render();
       showToast(hideUnaddable ? '已隱藏拒加、他系專題／導師時間與年級不符課程' : '已顯示包含不可加選在內的全部課程');
     };
-
     document.getElementById('hideD1Btn').onclick = () => {
       hideD1 = !hideD1;
       saveSemesterState();
@@ -1554,31 +1703,26 @@
       render();
       showToast(hideD1 ? '已排除早八 D1 課程' : '已顯示早八 D1 課程');
     };
-
     document.getElementById('onlySweetBtn').onclick = () => {
       onlySweet = !onlySweet;
       visibleLimit = PAGE_CHUNK;
       render();
     };
-
     document.getElementById('onlyNoExamBtn').onclick = () => {
       onlyNoExam = !onlyNoExam;
       visibleLimit = PAGE_CHUNK;
       render();
     };
-
     document.getElementById('onlyOpenBtn').onclick = () => {
       onlyOpenExt = !onlyOpenExt;
       visibleLimit = PAGE_CHUNK;
       render();
     };
-
     document.getElementById('noConflictBtn').onclick = () => {
       onlyNoConflict = !onlyNoConflict;
       visibleLimit = PAGE_CHUNK;
       render();
     };
-
     document.getElementById('slotChip').onclick = () => {
       activeSlotFilter = null;
       visibleLimit = PAGE_CHUNK;
@@ -1599,8 +1743,6 @@
       activeSlotFilter = null;
       visibleLimit = PAGE_CHUNK;
       document.getElementById('searchInput').value = '';
-      document.getElementById('sortSelect').value = 'smart';
-      document.getElementById('divSelect').value = 'D';
       render();
     };
 
@@ -1629,7 +1771,7 @@
       const btn = document.getElementById('runSyncBtn');
       const status = document.getElementById('syncStatusText');
       btn.disabled = true;
-      status.textContent = `正在從輔大 SIS 同步 ${sem} 全部開課（約 15 秒）...`;
+      status.textContent = `正在從輔大 SIS 同步 ${sem} 全部開課與大綱...`;
       try {
         const resp = await fetch('/api/sync', {
           method: 'POST',
@@ -1644,7 +1786,7 @@
         status.textContent = `同步完成：${sem} 共 ${data.synced.totalCourses.toLocaleString()} 門課！`;
         await switchSemester(sem, true);
         openSyncModal();
-        showToast(`已同步並切換至 ${sem}（${data.synced.totalCourses.toLocaleString()} 門課）`);
+        showToast(`已同步並切換至 ${sem}`);
       } catch (err) {
         status.textContent = `失敗：${err.message}`;
       } finally {
@@ -1760,7 +1902,6 @@
     };
   }
 
-  // Expose minimal hooks for automated verification tests
   window.__FJU_PICKER__ = {
     getState: () => ({
       currentSemId,
@@ -1768,11 +1909,14 @@
       selectedIds: [...selectedIds],
       lockedIds: [...lockedIds],
       activeCat,
+      mobileTab,
       serverInfo,
     }),
     toggleCourse,
     toggleLock,
     switchSemester,
+    setMobileTab,
+    openCourseSheet,
     exportPng,
     parseFjuSisGrades,
   };

@@ -2,11 +2,13 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>輔大排課網站｜全校課程資料庫</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>輔大排課｜課程配分與給分評鑑</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body data-mob-tab="browse">
+  <!-- Desktop Topbar (Hidden on Mobile <= 960px, replaced by native iOS headers + bottom tab bar) -->
   <header class="topbar">
     <div class="brand">
       <h1>輔大排課</h1>
@@ -19,8 +21,8 @@
       </div>
     </div>
     <div class="actions">
-      <button id="syncModalBtn" type="button" class="btn" title="新增或更新學期全校課表資料庫">＋ 學期同步</button>
-      <button id="settingsBtn" type="button" class="btn" title="設定主修系所、學分目標與匯入 FJU-SIS-MCP 成績">⚙️ 設定 / SIS</button>
+      <button id="syncModalBtn" type="button" class="btn" title="新增或更新學期全校課表資料庫">學期同步</button>
+      <button id="settingsBtn" type="button" class="btn" title="設定主修系所、學分目標與匯入 FJU-SIS-MCP 成績">設定 / SIS</button>
       <button id="themeBtn" type="button" class="btn">深色</button>
       <button id="copyAllBtn" type="button" class="btn">複製代碼</button>
       <button id="exportPngBtn" type="button" class="btn btn-primary">下載 PNG</button>
@@ -28,15 +30,34 @@
   </header>
 
   <main class="split">
-    <!-- LEFT: Fixed Timetable -->
-    <section class="left">
+    <!-- TAB 1 (Mobile) / LEFT PANE (Desktop): Timetable -->
+    <section class="left" id="timetablePane">
+      <!-- Mobile iOS Large Header -->
+      <div class="mob-head">
+        <div class="mob-head-row">
+          <h2 class="mob-title">我的課表</h2>
+          <div class="mob-head-actions">
+            <button id="mobCopyBtn" type="button" class="ios-pill-btn">複製代碼</button>
+            <button id="mobExportBtn" type="button" class="ios-pill-btn primary">匯出 PNG</button>
+          </div>
+        </div>
+        <div class="mob-summary-card" id="mobSummaryCard">
+          <div id="mobStatTotal" class="mob-sum-big">0 / 25 學分</div>
+          <div class="mob-sum-sub">
+            <span>系選 <b id="mobStatDept">+0</b>/<span id="mobLblDept">10</span></span>
+            <span>資管 <b id="mobStatIm">+0</b>/<span id="mobLblExt">3</span></span>
+            <span>通識 <b id="mobStatGe">0</b>/<span id="mobLblGe">2</span></span>
+          </div>
+        </div>
+      </div>
+
       <div class="left-meta">
         <div class="legend">
-          <span><span class="dot" style="background:#e11d48"></span>必修</span>
-          <span><span class="dot" style="background:#2563eb"></span>系選</span>
-          <span><span class="dot" style="background:#d97706"></span>資管</span>
-          <span><span class="dot" style="background:#7c3aed"></span>體英國</span>
-          <span><span class="dot" style="background:#059669"></span>通識</span>
+          <span><span class="dot" style="background:var(--c-req)"></span>必修</span>
+          <span><span class="dot" style="background:var(--c-dept)"></span>系選</span>
+          <span><span class="dot" style="background:var(--c-im)"></span>資管</span>
+          <span><span class="dot" style="background:var(--c-core)"></span>體英國</span>
+          <span><span class="dot" style="background:var(--c-ge)"></span>通識</span>
         </div>
         <div class="left-tools">
           <button id="loadReqBtn" type="button" class="link-btn" title="依設定的主修系所與年級，自動帶入該學期單班必修">帶入本系必修</button>
@@ -53,9 +74,44 @@
       <div id="floatingBox" class="floating-bar hidden"></div>
     </section>
 
-    <!-- RIGHT: Full-School Database Picker -->
-    <aside class="right">
+    <!-- TAB 2 (Mobile) / RIGHT PANE (Desktop): Course Browser -->
+    <aside class="right" id="browsePane">
+      <!-- Mobile iOS Large Header -->
+      <div class="mob-head">
+        <div class="mob-head-row">
+          <h2 class="mob-title">找課</h2>
+          <div class="mob-head-actions">
+            <select id="mobSemSelect" class="ios-pill-select" aria-label="切換學期"></select>
+            <button id="mobCreditBadge" type="button" class="ios-pill-btn credit-jump" title="點擊查看課表">0/25</button>
+          </div>
+        </div>
+      </div>
+
       <div class="right-top">
+        <div class="search-row">
+          <div class="search-wrap">
+            <svg class="search-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="9" cy="9" r="6"></circle><path d="M13.8 13.8L17.5 17.5" stroke-linecap="round"></path>
+            </svg>
+            <input id="searchInput" class="input search-input" type="search" placeholder="搜尋課名、老師、代碼、配分關鍵字..." />
+          </div>
+          <select id="sortSelect" class="select desktop-only-inline" title="依課程甜度、考試比例或名額排序">
+            <option value="smart">綜合推薦（甜度＋少考＋名額）</option>
+            <option value="sweet">給分甜度優先</option>
+            <option value="lessExam">少考試優先</option>
+            <option value="openSeats">外系名額多→少</option>
+            <option value="time">星期節次順序</option>
+          </select>
+          <select id="divSelect" class="select desktop-only-inline" title="依部別篩選">
+            <option value="D">日間部</option>
+            <option value="C">進修部</option>
+            <option value="G">碩博班</option>
+            <option value="T">在職專班</option>
+            <option value="ALL">全部部別</option>
+          </select>
+        </div>
+
+        <!-- Apple iOS Segmented Control (5 exact categories) -->
         <div class="pills" id="catPills">
           <button data-filter="req" class="seg">必修</button>
           <button data-filter="dept" class="seg active">系選</button>
@@ -66,31 +122,35 @@
 
         <div id="geSubPills" class="ge-sub-pills hidden">
           <button data-ge="all" class="sub-seg active">全部通識</button>
-          <button data-ge="NT" class="sub-seg">NT 自然科技</button>
-          <button data-ge="PT" class="sub-seg">PT 人文藝術</button>
-          <button data-ge="ST" class="sub-seg">ST 社會科學</button>
-          <button data-ge="DT" class="sub-seg">DT 永續素養</button>
-        </div>
-
-        <div class="search-row">
-          <input id="searchInput" class="input" type="search" placeholder="搜尋課名、老師、代碼、內容關鍵字..." />
-          <select id="sortSelect" class="select" title="依課程甜度、考試比例或名額排序">
-            <option value="smart">綜合推薦（甜度＋少考＋名額）</option>
-            <option value="sweet">給分甜度優先</option>
-            <option value="lessExam">少考試優先</option>
-            <option value="openSeats">外系名額多→少</option>
-            <option value="time">星期節次順序</option>
-          </select>
-          <select id="divSelect" class="select" title="依部別篩選">
-            <option value="D">日間部</option>
-            <option value="C">進修部</option>
-            <option value="G">碩博班</option>
-            <option value="T">在職專班</option>
-            <option value="ALL">全部部別</option>
-          </select>
+          <button data-ge="NT" class="sub-seg">NT 自然</button>
+          <button data-ge="PT" class="sub-seg">PT 人文</button>
+          <button data-ge="ST" class="sub-seg">ST 社會</button>
+          <button data-ge="DT" class="sub-seg">DT 永續</button>
         </div>
 
         <div class="filter-row">
+          <div class="toggles">
+            <button id="onlySweetBtn" type="button" class="toggle-chip" title="只顯示有公開口碑「極甜／甜／中偏甜」的課">給分甜</button>
+            <button id="onlyNoExamBtn" type="button" class="toggle-chip" title="只顯示官方配分中「期中＋期末考 0%」的課">無期中期末</button>
+            <button id="hideD1Btn" type="button" class="toggle-chip active" title="排除含早上 D1（08:10）的課">✓ 排除早八</button>
+            <button id="hideUnaddableBtn" type="button" class="toggle-chip active" title="隱藏系統「拒退拒加／可退拒加」、他系專題／導師時間與年級不符的課">✓ 排除不可加選</button>
+            <button id="onlyOpenBtn" type="button" class="toggle-chip" title="只顯示系統外系名額 > 0 的課">外系有名額</button>
+            <button id="noConflictBtn" type="button" class="toggle-chip" title="只顯示不與目前已選課表衝堂的課">不衝堂</button>
+            <select id="mobSortSelect" class="toggle-select mob-only-inline" aria-label="排序方式">
+              <option value="smart">排序：綜合推薦</option>
+              <option value="sweet">排序：給分甜度</option>
+              <option value="lessExam">排序：少考試</option>
+              <option value="openSeats">排序：外系名額</option>
+              <option value="time">排序：上課時間</option>
+            </select>
+            <select id="mobDivSelect" class="toggle-select mob-only-inline" aria-label="部別篩選">
+              <option value="D">日間部</option>
+              <option value="C">進修部</option>
+              <option value="G">碩博班</option>
+              <option value="T">在職專班</option>
+              <option value="ALL">全部部別</option>
+            </select>
+          </div>
           <div class="day-group" id="dayGroup">
             <button class="day-btn active" data-day="all">全週</button>
             <button class="day-btn" data-day="0">一</button>
@@ -100,14 +160,6 @@
             <button class="day-btn" data-day="4">五</button>
             <button class="day-btn" data-day="5">六</button>
             <button class="day-btn" data-day="none">無時段</button>
-          </div>
-          <div class="toggles">
-            <button id="hideUnaddableBtn" type="button" class="toggle-chip active" title="隱藏系統「拒退拒加／可退拒加」、他系專題／導師時間與年級不符的課">✓ 排除不可加選</button>
-            <button id="hideD1Btn" type="button" class="toggle-chip active" title="排除含早上 D1（08:10）的課">✓ 排除早八</button>
-            <button id="onlySweetBtn" type="button" class="toggle-chip" title="只顯示有公開口碑「極甜／甜／中偏甜」的課">只看給分甜</button>
-            <button id="onlyNoExamBtn" type="button" class="toggle-chip" title="只顯示官方 115-2 配分中「期中＋期末考 0%」的課">只看無期中期末考</button>
-            <button id="onlyOpenBtn" type="button" class="toggle-chip" title="只顯示系統外系名額 > 0 的課">只看外系有名額</button>
-            <button id="noConflictBtn" type="button" class="toggle-chip" title="只顯示不與目前已選課表衝堂的課">只看不衝堂</button>
           </div>
         </div>
 
@@ -122,7 +174,123 @@
 
       <div id="rightScroll" class="right-scroll"></div>
     </aside>
+
+    <!-- TAB 3 (Mobile Only): Selected Courses & Quick Code Copy -->
+    <section class="mob-pane" id="selectedPane">
+      <div class="mob-head">
+        <div class="mob-head-row">
+          <h2 class="mob-title">已選課程</h2>
+          <span id="mobSelSemTag" class="ios-pill-tag">115-2</span>
+        </div>
+        <div class="mob-summary-card">
+          <div id="mobSelTotal" class="mob-sum-big">0 / 25 學分</div>
+          <div id="mobSelSub" class="mob-sum-sub"></div>
+        </div>
+      </div>
+      <div id="mobSelTips" class="tip-bar hidden" style="margin:0 16px 10px"></div>
+      <div class="mob-action-pair">
+        <button id="mobSelCopyBtn" type="button" class="ios-cta primary">複製全部選課代碼</button>
+        <button id="mobSelPngBtn" type="button" class="ios-cta">下載課表 PNG</button>
+      </div>
+      <div id="mobSelectedList" class="mob-selected-list"></div>
+    </section>
+
+    <!-- TAB 4 (Mobile Only): iOS Grouped Settings -->
+    <section class="mob-pane" id="settingsPane">
+      <div class="mob-head">
+        <div class="mob-head-row">
+          <h2 class="mob-title">設定</h2>
+        </div>
+      </div>
+      <div class="ios-settings-groups">
+        <div class="ios-group">
+          <div class="ios-group-title">外觀</div>
+          <button id="mobThemeRow" type="button" class="ios-row-btn">
+            <span>深色模式（OLED）</span>
+            <span id="mobThemeState" class="ios-row-val">開啟</span>
+          </button>
+        </div>
+
+        <div class="ios-group">
+          <div class="ios-group-title">學期與全校資料庫</div>
+          <div class="ios-row-static">
+            <span>目前學期</span>
+            <select id="mobSettingsSemSelect" class="ios-inline-select" aria-label="設定頁切換學期"></select>
+          </div>
+          <button id="mobOpenSyncBtn" type="button" class="ios-row-btn">
+            <span>學期資料庫與同步管理</span>
+            <span class="ios-chev">›</span>
+          </button>
+        </div>
+
+        <div class="ios-group">
+          <div class="ios-group-title">個人化與 FJU-SIS-MCP</div>
+          <button id="mobOpenPrefsBtn" type="button" class="ios-row-btn">
+            <span>主修系所、學分目標與 SIS 匯入</span>
+            <span class="ios-chev">›</span>
+          </button>
+          <button id="mobLoadReqRow" type="button" class="ios-row-btn">
+            <span>重新帶入本系單班必修</span>
+            <span class="ios-chev">›</span>
+          </button>
+          <button id="mobClearRow" type="button" class="ios-row-btn danger-text">
+            <span>清空未鎖定自選課程</span>
+            <span class="ios-chev">›</span>
+          </button>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- Mobile Fixed Apple iOS 18 Frosted-Glass Bottom Tab Bar -->
+  <nav class="mob-tabbar" id="mobTabbar" aria-label="手機主導覽">
+    <button type="button" class="mob-tab" data-mob-nav="timetable">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="17" rx="3"></rect>
+        <path d="M3 9h18M9 9v12M15 9v12"></path>
+      </svg>
+      <span>課表</span>
+    </button>
+    <button type="button" class="mob-tab active" data-mob-nav="browse">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M20 20l-3.8-3.8" stroke-linecap="round"></path>
+      </svg>
+      <span>找課</span>
+    </button>
+    <button type="button" class="mob-tab" data-mob-nav="selected">
+      <span class="mob-tab-ico-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <path d="M9 11l3 3L22 4" stroke-linecap="round" stroke-linejoin="round"></path>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" stroke-linecap="round"></path>
+        </svg>
+        <span id="mobSelCountBadge" class="mob-badge">0</span>
+      </span>
+      <span>已選</span>
+    </button>
+    <button type="button" class="mob-tab" data-mob-nav="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+        <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" stroke-linecap="round"></path>
+      </svg>
+      <span>設定</span>
+    </button>
+  </nav>
+
+  <!-- Mobile iOS Bottom Sheet for Tapping a Timetable Course Block -->
+  <div id="courseSheetBackdrop" class="sheet-backdrop hidden">
+    <div class="ios-sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <div>
+          <h3 id="sheetTitle"></h3>
+          <div id="sheetSub" class="c-meta"></div>
+        </div>
+        <button type="button" class="ios-pill-btn" id="closeSheetBtn">關閉</button>
+      </div>
+      <div id="sheetBody" class="sheet-body"></div>
+      <div id="sheetActions" class="sheet-actions"></div>
+    </div>
+  </div>
 
   <!-- Sync Semester Modal -->
   <div id="syncModal" class="modal-backdrop hidden">
@@ -138,7 +306,7 @@
       </div>
 
       <div class="modal-sec">
-        <h3>新增或更新學期（從輔大 SIS 官方公開開課系統抓取全部課程）</h3>
+        <h3>新增或更新學期（從輔大 SIS 官方系統抓取開課與大綱配分）</h3>
         <div class="form-grid">
           <label class="field">
             <b>學年度（民國年）</b>
@@ -153,7 +321,7 @@
           </label>
         </div>
         <div id="serverSyncArea" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <button id="runSyncBtn" type="button" class="btn btn-accent">立即同步該學期全部課程</button>
+          <button id="runSyncBtn" type="button" class="btn btn-accent">立即同步該學期課程與配分</button>
           <span id="syncStatusText" style="font-size:12px;color:var(--muted)"></span>
         </div>
         <div id="staticSyncArea">
