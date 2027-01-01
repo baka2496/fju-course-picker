@@ -1,0 +1,18 @@
+# Only publish static frontend assets (index.html, styles.css, app.js, data/manifest.*, data/semesters/*.js)
+.git
+.github
+.chrome_test_profile
+.vercel
+.netlify
+.env
+.env.*
+__pycache__
+scripts
+tests
+server.py
+README.md
+data/courses.db
+data/curated_notes.json
+data/teacher_reviews.json
+*.log
+*.pyc

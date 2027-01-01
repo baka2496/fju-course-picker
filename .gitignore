@@ -4,3 +4,8 @@ Thumbs.db
 __pycache__/
 *.pyc
 .chrome_test_profile/
+.vercel
+.netlify
+
+.vercel
+.env*
