@@ -399,6 +399,41 @@ async function runBrowserAndServerSuite(screenshotDir) {
     await new Promise((r) => setTimeout(r, 240));
     await snap("v6_desktop_dark_im_1440.png");
 
+    // Verify ALL 11 <select> elements are upgraded to Apple custom pickers (zero native white boxes or double arrows)
+    const desktopSelectAudit = await evalJs(`(() => {
+      const sels = [...document.querySelectorAll('select')];
+      const allHidden = sels.every(s => s.classList.contains('native-select-hidden'));
+      const triggers = sels.map(s => document.querySelector('.apple-select-btn[data-for-select="' + s.id + '"]'));
+      const allHaveSingleChev = triggers.every(t => t && t.querySelectorAll('.apple-select-chev').length === 1);
+      const scheme = getComputedStyle(document.documentElement).colorScheme;
+      // Open desktop semester popover & verify dark frosted surface + bounds
+      document.querySelector('.apple-select-btn[data-for-select="semSelect"]').click();
+      const panel = document.getElementById('pickerPanel');
+      const r = panel.getBoundingClientRect();
+      const bg = getComputedStyle(panel).backgroundColor;
+      const opts = [...document.querySelectorAll('#pickerOptions .picker-opt')].map(b => b.textContent.trim());
+      return {
+        selectCount: sels.length,
+        allHidden,
+        allHaveSingleChev,
+        scheme,
+        open: !document.getElementById('pickerBackdrop').classList.contains('hidden'),
+        bg,
+        opts,
+        inViewport: r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight,
+      };
+    })()`);
+    assert.equal(desktopSelectAudit.selectCount, 11, `Expected all 11 <select> elements, got ${desktopSelectAudit.selectCount}`);
+    assert.equal(desktopSelectAudit.allHidden, true, "Every native <select> must be wrapped by custom Apple picker");
+    assert.equal(desktopSelectAudit.allHaveSingleChev, true, "Every picker trigger must have exactly 1 crisp SVG chevron");
+    assert.equal(desktopSelectAudit.scheme, "dark", "Dark mode must set color-scheme: dark");
+    assert.equal(desktopSelectAudit.open, true, "Desktop semester popover failed to open");
+    assert.equal(desktopSelectAudit.inViewport, true, "Desktop semester popover overflowed viewport");
+    assert.ok(!desktopSelectAudit.bg.includes("255, 255, 255"), `Dark popover must not be stark white: ${desktopSelectAudit.bg}`);
+    await new Promise((r) => setTimeout(r, 140));
+    await snap("v10_desktop_sem_popover.png");
+    await evalJs(`document.getElementById('pickerCloseBtn').click();`);
+
     // Verify GE tab + "只看給分甜" + "只看無期中期末考" filters + snap!
     const geFilterRes = await evalJs(`(() => {
       document.querySelector('[data-filter="ge"]').click();
@@ -468,6 +503,24 @@ async function runBrowserAndServerSuite(screenshotDir) {
     assert.ok(sisImportRes.tips.includes("量子電腦概論") && sisImportRes.tips.includes("已修過"));
     await new Promise((r) => setTimeout(r, 150));
     await snap("v3_settings_sis_modal.png");
+
+    // Test searchable department dropdown (#prefMajorDpt, 70+ items) inside Settings modal
+    const dptPickerRes = await evalJs(`(() => {
+      document.querySelector('.apple-select-btn[data-for-select="prefMajorDpt"]').click();
+      const searchVisible = !document.getElementById('pickerSearchWrap').classList.contains('hidden');
+      const totalOpts = document.querySelectorAll('#pickerOptions .picker-opt').length;
+      const inp = document.getElementById('pickerSearchInput');
+      inp.value = '資管';
+      inp.dispatchEvent(new Event('input'));
+      const filteredOpts = document.querySelectorAll('#pickerOptions .picker-opt').length;
+      return { searchVisible, totalOpts, filteredOpts };
+    })()`);
+    assert.equal(dptPickerRes.searchVisible, true, "Department picker with 70+ options should show search box");
+    assert.ok(dptPickerRes.totalOpts >= 40, `Expected >=40 department options, got ${dptPickerRes.totalOpts}`);
+    assert.ok(dptPickerRes.filteredOpts >= 1 && dptPickerRes.filteredOpts <= 8, `Expected filtered 資管 matches, got ${dptPickerRes.filteredOpts}`);
+    await new Promise((r) => setTimeout(r, 140));
+    await snap("v10_desktop_dpt_search_popover.png");
+    await evalJs(`document.getElementById('pickerCloseBtn').click();`);
 
     // Close modal & clear passed courses, then test PNG export
     const pngRes = await evalJs(`(() => {
@@ -700,7 +753,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
       // Verify iOS Safari CSS protections + real Dynamic Island / Home Indicator geometry!
       const iosAudit = await evalJs(`(() => {
         const search = document.getElementById('searchInput');
-        const semSel = document.getElementById('mobSemSelect');
+        const semBtn = document.querySelector('.apple-select-btn[data-for-select="mobSemSelect"]');
         const title = document.querySelector('#browsePane .mob-title');
         const tabbar = document.getElementById('mobTabbar');
         const split = document.querySelector('.split');
@@ -708,7 +761,8 @@ async function runBrowserAndServerSuite(screenshotDir) {
         const firstTab = document.querySelector('#mobTabbar .mob-tab');
         return {
           searchFontPx: parseFloat(getComputedStyle(search).fontSize),
-          semAppearance: getComputedStyle(semSel).appearance || getComputedStyle(semSel).webkitAppearance,
+          semChevCount: semBtn ? semBtn.querySelectorAll('.apple-select-chev').length : 0,
+          colorScheme: getComputedStyle(document.documentElement).colorScheme,
           touchAction: getComputedStyle(firstTab).touchAction,
           overscrollY: getComputedStyle(scroller).overscrollBehaviorY,
           titleTop: Math.round(title.getBoundingClientRect().top),
@@ -719,13 +773,77 @@ async function runBrowserAndServerSuite(screenshotDir) {
         };
       })()`);
       assert.ok(iosAudit.searchFontPx >= 16, `iOS Safari auto-zoom risk: search font-size is ${iosAudit.searchFontPx}px (<16px)`);
-      assert.equal(iosAudit.semAppearance, "none", `Expected appearance:none on mobile select, got ${iosAudit.semAppearance}`);
+      assert.equal(iosAudit.semChevCount, 1, `Expected exactly 1 chevron on mobile sem trigger, got ${iosAudit.semChevCount}`);
+      assert.equal(iosAudit.colorScheme, "dark", "Expected dark color-scheme on mobile dark mode");
       assert.equal(iosAudit.touchAction, "manipulation", "Expected touch-action:manipulation to prevent iOS 300ms delay");
       assert.equal(iosAudit.overscrollY, "contain", "Expected overscroll-behavior-y:contain on mobile scroller");
       assert.ok(iosAudit.titleTop >= 65, `Dynamic Island overlap! Title top=${iosAudit.titleTop}px (<59px notch)`);
       assert.ok(iosAudit.tabbarPadBottom >= 40, `Home Indicator overlap! Tabbar padBottom=${iosAudit.tabbarPadBottom}px`);
       assert.equal(iosAudit.scrollOverflow, false, "Horizontal overflow on iPhone 15 Pro (393x852)");
       await snap("v8_iphone15pro_safearea_browse.png");
+
+      // Test opening mobile weekday picker (#mobDaySelect) -> iOS 18 Bottom Sheet!
+      const mobDayOpen = await evalJs(`(() => {
+        document.querySelector('.apple-select-btn[data-for-select="mobDaySelect"]').click();
+        const panel = document.getElementById('pickerPanel');
+        return {
+          open: !document.getElementById('pickerBackdrop').classList.contains('hidden'),
+          title: document.getElementById('pickerTitle').textContent.trim(),
+          bg: getComputedStyle(panel).backgroundColor,
+          padBottom: parseFloat(getComputedStyle(panel).paddingBottom),
+          optCount: document.querySelectorAll('#pickerOptions .picker-opt').length,
+        };
+      })()`);
+      assert.equal(mobDayOpen.open, true, "Mobile day picker bottom sheet failed to open");
+      assert.equal(mobDayOpen.title, "星期篩選");
+      assert.ok(mobDayOpen.padBottom >= 48, `Mobile picker sheet ignores 34px Home Indicator (${mobDayOpen.padBottom})`);
+      assert.equal(mobDayOpen.optCount, 8);
+      await new Promise((r) => setTimeout(r, 150));
+      await snap("v10_mob_day_picker.png");
+      await evalJs(`document.getElementById('pickerCloseBtn').click();`);
+
+      // Test opening mobile Settings semester picker (#mobSettingsSemSelect - exact spot user flagged!)
+      const mobSetSem = await evalJs(`(() => {
+        document.querySelector('[data-mob-nav="settings"]').click();
+        const btn = document.querySelector('.apple-select-btn[data-for-select="mobSettingsSemSelect"]');
+        const chevCount = btn.querySelectorAll('.apple-select-chev').length;
+        btn.click();
+        const opts = [...document.querySelectorAll('#pickerOptions .picker-opt')].map(b => b.textContent.trim());
+        const panel = document.getElementById('pickerPanel');
+        return {
+          chevCount,
+          open: !document.getElementById('pickerBackdrop').classList.contains('hidden'),
+          bg: getComputedStyle(panel).backgroundColor,
+          opts,
+        };
+      })()`);
+      assert.equal(mobSetSem.chevCount, 1, "Settings semester selector must have exactly 1 chevron (no double arrow)");
+      assert.equal(mobSetSem.open, true, "Mobile settings semester bottom sheet failed to open");
+      assert.ok(!mobSetSem.bg.includes("255, 255, 255"), `Mobile settings picker must be dark in dark mode: ${mobSetSem.bg}`);
+      assert.ok(mobSetSem.opts.some(t => t.includes("115-2")) && mobSetSem.opts.some(t => t.includes("115-1")));
+      await new Promise((r) => setTimeout(r, 150));
+      await snap("v10_mob_settings_sem_picker.png");
+
+      // Pick 115-1 directly through the custom bottom sheet, verify semester switched, then switch back to 115-2!
+      const switchedBySheet = await evalJs(`(async () => {
+        const opt1151 = [...document.querySelectorAll('#pickerOptions .picker-opt')].find(b => b.dataset.optVal === '115-1');
+        opt1151.click();
+        await new Promise(r => setTimeout(r, 350));
+        const midSem = window.__FJU_PICKER__.getState().currentSemId;
+        const midLabel = document.querySelector('.apple-select-btn[data-for-select="mobSettingsSemSelect"] .apple-select-label').textContent.trim();
+        document.querySelector('.apple-select-btn[data-for-select="mobSettingsSemSelect"]').click();
+        const opt1152 = [...document.querySelectorAll('#pickerOptions .picker-opt')].find(b => b.dataset.optVal === '115-2');
+        opt1152.click();
+        await new Promise(r => setTimeout(r, 350));
+        document.querySelector('[data-mob-nav="browse"]').click();
+        document.querySelector('[data-filter="im"]').click();
+        document.getElementById('rightScroll').scrollTop = 0;
+        document.querySelector('#browsePane .toggles').scrollLeft = 0;
+        return { midSem, midLabel, backSem: window.__FJU_PICKER__.getState().currentSemId };
+      })()`);
+      assert.equal(switchedBySheet.midSem, "115-1", "Selecting 115-1 via custom picker did not switch semester");
+      assert.ok(switchedBySheet.midLabel.includes("115-1"), `Trigger label did not update: ${switchedBySheet.midLabel}`);
+      assert.equal(switchedBySheet.backSem, "115-2", "Switching back to 115-2 via custom picker failed");
 
       // Real finger touch drag (touchStart -> touchMove -> touchEnd) on vertical course list + horizontal filter strip
       const touchSwipe = async (x1, y1, x2, y2, steps = 14) => {

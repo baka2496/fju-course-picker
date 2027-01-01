@@ -437,6 +437,7 @@
     if (semData.departments.some((d) => d.dpt === prefs.majorDpt)) {
       prefMajorSel.value = prefs.majorDpt;
     }
+    syncCustomSelects();
   }
 
   function renderSemSelects() {
@@ -457,6 +458,175 @@
     s3.innerHTML = fullOpts;
     s3.value = currentSemId;
     document.getElementById('mobSelSemTag').textContent = currentSemId;
+    syncCustomSelects();
+  }
+
+  // --- Unified Apple iOS 18 Custom Picker (Replaces ALL 11 native <select> popups) ---
+  const selectTriggerMap = new Map();
+  let activePicker = null;
+
+  function initCustomSelects() {
+    const chevSvg =
+      '<svg class="apple-select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>';
+    document.querySelectorAll('select').forEach((sel) => {
+      if (!sel.id || selectTriggerMap.has(sel.id)) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `apple-select-btn ${sel.className}`.trim();
+      btn.dataset.forSelect = sel.id;
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+      if (sel.getAttribute('aria-label')) btn.setAttribute('aria-label', sel.getAttribute('aria-label'));
+      if (sel.title) btn.title = sel.title;
+      btn.innerHTML = `<span class="apple-select-label"></span>${chevSvg}`;
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        if (activePicker && activePicker.sel === sel) {
+          closeSelectPicker();
+        } else {
+          openSelectPicker(sel, btn);
+        }
+      };
+      sel.classList.add('native-select-hidden');
+      sel.setAttribute('tabindex', '-1');
+      sel.setAttribute('aria-hidden', 'true');
+      sel.insertAdjacentElement('afterend', btn);
+      selectTriggerMap.set(sel.id, { sel, btn });
+    });
+
+    const settingsSemRow = document.getElementById('mobSettingsSemSelect')?.closest('.ios-row-static');
+    if (settingsSemRow) {
+      settingsSemRow.style.cursor = 'pointer';
+      settingsSemRow.onclick = (e) => {
+        if (e.target.closest('.apple-select-btn')) return;
+        const pair = selectTriggerMap.get('mobSettingsSemSelect');
+        if (pair) openSelectPicker(pair.sel, pair.btn);
+      };
+    }
+
+    const backdrop = document.getElementById('pickerBackdrop');
+    backdrop.onclick = (e) => {
+      if (e.target === backdrop) closeSelectPicker();
+    };
+    document.getElementById('pickerCloseBtn').onclick = closeSelectPicker;
+    document.getElementById('pickerSearchInput').oninput = (e) => {
+      if (activePicker) renderPickerOptions(e.target.value);
+    };
+    document.addEventListener('keydown', (e) => {
+      if (!activePicker) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSelectPicker();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const opts = [...document.querySelectorAll('#pickerOptions .picker-opt')];
+        if (!opts.length) return;
+        const curIdx = opts.findIndex((o) => o.classList.contains('focused') || o.classList.contains('selected'));
+        const nextIdx = e.key === 'ArrowDown' ? (curIdx + 1) % opts.length : (curIdx - 1 + opts.length) % opts.length;
+        opts.forEach((o, i) => o.classList.toggle('focused', i === nextIdx));
+        opts[nextIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && document.activeElement?.id !== 'pickerSearchInput') {
+        const focused = document.querySelector('#pickerOptions .picker-opt.focused');
+        if (focused) {
+          e.preventDefault();
+          focused.click();
+        }
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (activePicker) positionPickerPanel();
+    });
+    syncCustomSelects();
+  }
+
+  function syncCustomSelects() {
+    for (const { sel, btn } of selectTriggerMap.values()) {
+      const opt = sel.options[sel.selectedIndex] || sel.options[0];
+      const lbl = btn.querySelector('.apple-select-label');
+      if (lbl) lbl.textContent = opt ? opt.textContent : '';
+      if (sel.id === 'mobDaySelect') btn.classList.toggle('is-filtered', sel.value !== 'all');
+      else if (sel.id === 'mobSortSelect') btn.classList.toggle('is-filtered', sel.value !== 'smart');
+      else if (sel.id === 'mobDivSelect') btn.classList.toggle('is-filtered', sel.value !== 'D');
+    }
+  }
+
+  function renderPickerOptions(filterText = '') {
+    if (!activePicker) return;
+    const { sel } = activePicker;
+    const q = filterText.trim().toLowerCase();
+    const box = document.getElementById('pickerOptions');
+    const items = [...sel.options].filter((o) => !q || o.textContent.toLowerCase().includes(q));
+    if (!items.length) {
+      box.innerHTML = '<div class="picker-empty">沒有符合的選項</div>';
+      return;
+    }
+    const checkSvg =
+      '<svg class="picker-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.2 3.2L12.8 4.8"/></svg>';
+    box.innerHTML = items
+      .map((o) => {
+        const isSel = o.value === sel.value;
+        return `<button type="button" class="picker-opt ${isSel ? 'selected' : ''}" role="option" aria-selected="${isSel ? 'true' : 'false'}" data-opt-val="${escapeHtml(o.value)}"><span>${escapeHtml(o.textContent)}</span>${checkSvg}</button>`;
+      })
+      .join('');
+    box.querySelectorAll('.picker-opt').forEach((optBtn) => {
+      optBtn.onclick = () => {
+        const nextVal = optBtn.dataset.optVal;
+        const changed = sel.value !== nextVal;
+        sel.value = nextVal;
+        syncCustomSelects();
+        closeSelectPicker();
+        if (changed) sel.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+    });
+  }
+
+  function positionPickerPanel() {
+    if (!activePicker) return;
+    const panel = document.getElementById('pickerPanel');
+    if (isMobileViewport()) {
+      panel.style.left = '';
+      panel.style.top = '';
+      panel.style.width = '';
+      return;
+    }
+    const rect = activePicker.btn.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pw = Math.min(Math.max(rect.width + 24, 210), Math.min(320, vw - 20));
+    panel.style.width = `${pw}px`;
+    const ph = Math.min(panel.scrollHeight || 260, Math.min(360, vh - 28));
+    let left = rect.left;
+    if (left + pw > vw - 10) left = Math.max(10, rect.right - pw);
+    let top = rect.bottom + 6;
+    if (top + ph > vh - 10) top = Math.max(10, rect.top - ph - 6);
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.top = `${Math.round(top)}px`;
+  }
+
+  function openSelectPicker(sel, btn) {
+    if (activePicker) closeSelectPicker();
+    activePicker = { sel, btn };
+    btn.setAttribute('aria-expanded', 'true');
+    document.getElementById('pickerTitle').textContent =
+      sel.dataset.pickerTitle || sel.getAttribute('aria-label') || sel.title || '選擇項目';
+    const searchWrap = document.getElementById('pickerSearchWrap');
+    const searchInput = document.getElementById('pickerSearchInput');
+    const showSearch = sel.options.length > 12;
+    searchWrap.classList.toggle('hidden', !showSearch);
+    searchInput.value = '';
+    renderPickerOptions('');
+    const backdrop = document.getElementById('pickerBackdrop');
+    backdrop.classList.remove('hidden');
+    positionPickerPanel();
+    const selectedOpt = document.querySelector('#pickerOptions .picker-opt.selected');
+    if (selectedOpt) selectedOpt.scrollIntoView({ block: 'nearest' });
+  }
+
+  function closeSelectPicker() {
+    if (!activePicker) return;
+    activePicker.btn.setAttribute('aria-expanded', 'false');
+    activePicker = null;
+    document.getElementById('pickerBackdrop').classList.add('hidden');
   }
 
   // --- Selection & Conflict ---
@@ -677,6 +847,7 @@
 
   // --- Main Render ---
   function render() {
+    document.documentElement.classList.toggle('dark', !!prefs.dark);
     document.body.classList.toggle('dark', !!prefs.dark);
     document.getElementById('themeBtn').textContent = prefs.dark ? '淺色' : '深色';
     document.getElementById('mobThemeState').textContent = prefs.dark ? '開啟' : '關閉';
@@ -806,6 +977,7 @@
     document.getElementById('divSelect').value = divFilter;
     document.getElementById('mobDivSelect').value = divFilter;
     document.getElementById('mobDaySelect').value = activeSlotFilter ? 'all' : dayFilter;
+    syncCustomSelects();
 
     const slotChip = document.getElementById('slotChip');
     const statusStrip = slotChip.closest('.status-strip');
@@ -1566,6 +1738,7 @@
     document.getElementById('serverSyncArea').classList.toggle('hidden', !serverInfo.available);
     document.getElementById('staticSyncArea').classList.toggle('hidden', serverInfo.available);
     updateSyncCmdPreview();
+    syncCustomSelects();
     document.getElementById('syncModal').classList.remove('hidden');
   }
 
@@ -1586,6 +1759,7 @@
     document.getElementById('prefGeMax').value = String(prefs.targets.geMax);
 
     updatePassedSummary();
+    syncCustomSelects();
     document.getElementById('fetchFjusisBtn').classList.toggle('hidden', !serverInfo.available);
     document.getElementById('settingsModal').classList.remove('hidden');
   }
@@ -1985,6 +2159,7 @@
   };
 
   async function init() {
+    initCustomSelects();
     bindEvents();
     try {
       await Promise.all([loadManifest(), probeLocalServer()]);

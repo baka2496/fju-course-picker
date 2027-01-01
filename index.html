@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="brand">
       <h1>輔大排課</h1>
-      <select id="semSelect" class="sem-select" title="切換學期資料庫"></select>
+      <select id="semSelect" class="sem-select" title="切換學期資料庫" data-picker-title="切換學期資料庫"></select>
       <div class="meter">
         <span id="statTotal" class="credit-pill">0 / 25 學分</span>
         <span class="mini-stat">系選 <b id="statDept">+0</b>/<span id="lblDeptGoal">10</span></span>
@@ -82,7 +82,7 @@
         <div class="mob-head-row">
           <h2 class="mob-title">找課</h2>
           <div class="mob-head-actions">
-            <select id="mobSemSelect" class="ios-pill-select" aria-label="切換學期"></select>
+            <select id="mobSemSelect" class="ios-pill-select" aria-label="切換學期" data-picker-title="切換學期"></select>
           </div>
         </div>
       </div>
@@ -95,14 +95,14 @@
             </svg>
             <input id="searchInput" class="input search-input" type="search" placeholder="搜尋課名、老師、代碼..." />
           </div>
-          <select id="sortSelect" class="select desktop-only-inline" title="依課程甜度、考試比例或名額排序">
+          <select id="sortSelect" class="select desktop-only-inline" title="依課程甜度、考試比例或名額排序" data-picker-title="排序方式">
             <option value="smart">綜合推薦（甜度＋少考＋名額）</option>
             <option value="sweet">給分甜度優先</option>
             <option value="lessExam">少考試優先</option>
             <option value="openSeats">外系名額多→少</option>
             <option value="time">星期節次順序</option>
           </select>
-          <select id="divSelect" class="select desktop-only-inline" title="依部別篩選">
+          <select id="divSelect" class="select desktop-only-inline" title="依部別篩選" data-picker-title="部別篩選">
             <option value="D">日間部</option>
             <option value="C">進修部</option>
             <option value="G">碩博班</option>
@@ -133,7 +133,7 @@
             <button id="onlySweetBtn" type="button" class="toggle-chip" title="只顯示有公開口碑「極甜／甜／中偏甜」的課">只看給分甜</button>
             <button id="onlyNoExamBtn" type="button" class="toggle-chip" title="只顯示官方配分中「期中＋期末考 0%」的課">無期中期末</button>
             <button id="hideD1Btn" type="button" class="toggle-chip active" title="排除含早上 D1（08:10）的課">✓ 排除早八</button>
-            <select id="mobDaySelect" class="toggle-select mob-only-inline" aria-label="星期篩選">
+            <select id="mobDaySelect" class="toggle-select mob-only-inline" aria-label="星期篩選" data-picker-title="星期篩選">
               <option value="all">星期：全週</option>
               <option value="0">週一</option>
               <option value="1">週二</option>
@@ -146,14 +146,14 @@
             <button id="hideUnaddableBtn" type="button" class="toggle-chip active" title="隱藏系統「拒退拒加／可退拒加」、他系專題／導師時間與年級不符的課">✓ 排除不可加選</button>
             <button id="onlyOpenBtn" type="button" class="toggle-chip" title="只顯示系統外系名額 > 0 的課">外系有名額</button>
             <button id="noConflictBtn" type="button" class="toggle-chip" title="只顯示不與目前已選課表衝堂的課">不衝堂</button>
-            <select id="mobSortSelect" class="toggle-select mob-only-inline" aria-label="排序方式">
+            <select id="mobSortSelect" class="toggle-select mob-only-inline" aria-label="排序方式" data-picker-title="排序方式">
               <option value="smart">排序：綜合推薦</option>
               <option value="sweet">排序：給分甜度</option>
               <option value="lessExam">排序：少考試</option>
               <option value="openSeats">排序：外系名額</option>
               <option value="time">排序：上課時間</option>
             </select>
-            <select id="mobDivSelect" class="toggle-select mob-only-inline" aria-label="部別篩選">
+            <select id="mobDivSelect" class="toggle-select mob-only-inline" aria-label="部別篩選" data-picker-title="部別篩選">
               <option value="D">日間部</option>
               <option value="C">進修部</option>
               <option value="G">碩博班</option>
@@ -225,7 +225,7 @@
           <div class="ios-group-title">學期與全校資料庫</div>
           <div class="ios-row-static">
             <span>目前學期</span>
-            <select id="mobSettingsSemSelect" class="ios-inline-select" aria-label="設定頁切換學期"></select>
+            <select id="mobSettingsSemSelect" class="ios-inline-select" aria-label="設定頁切換學期" data-picker-title="切換目前學期"></select>
           </div>
           <button id="mobOpenSyncBtn" type="button" class="ios-row-btn">
             <span>學期資料庫與同步管理</span>
@@ -320,7 +320,7 @@
           </label>
           <label class="field">
             <b>學期</b>
-            <select id="syncHtSelect" class="input">
+            <select id="syncHtSelect" class="input" data-picker-title="選擇學期">
               <option value="1">第 1 學期（上學期）</option>
               <option value="2">第 2 學期（下學期）</option>
             </select>
@@ -356,11 +356,11 @@
         <div class="form-grid">
           <label class="field">
             <b>我的主修系所</b>
-            <select id="prefMajorDpt" class="input"></select>
+            <select id="prefMajorDpt" class="input" data-picker-title="選擇主修系所"></select>
           </label>
           <label class="field">
             <b>我的年級</b>
-            <select id="prefGrade" class="input">
+            <select id="prefGrade" class="input" data-picker-title="選擇年級">
               <option value="1">一年級</option>
               <option value="2">二年級</option>
               <option value="3">三年級</option>
@@ -425,6 +425,21 @@
           </label>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Unified Apple iOS 18 Picker (Desktop Frosted Popover / Mobile Bottom Sheet) -->
+  <div id="pickerBackdrop" class="picker-backdrop hidden">
+    <div id="pickerPanel" class="picker-panel" role="listbox" aria-modal="true">
+      <div class="picker-handle"></div>
+      <div class="picker-head">
+        <span id="pickerTitle" class="picker-title"></span>
+        <button type="button" id="pickerCloseBtn" class="picker-close-btn">完成</button>
+      </div>
+      <div id="pickerSearchWrap" class="picker-search-wrap hidden">
+        <input id="pickerSearchInput" type="search" class="picker-search-input" placeholder="搜尋選項..." />
+      </div>
+      <div id="pickerOptions" class="picker-options"></div>
     </div>
   </div>
 
