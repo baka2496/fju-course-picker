@@ -6,6 +6,12 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cg 輔大排課" />
+  <link rel="icon" type="image/png" sizes="96x96" href="icons/cg-icon-96.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/cg-icon-192.png" />
+  <link rel="shortcut icon" href="icons/cg-icon-96.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/cg-apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <title>輔大排課｜課程配分與給分評鑑</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -13,6 +19,7 @@
   <!-- Desktop Topbar (Hidden on Mobile <= 960px, replaced by native iOS headers + bottom tab bar) -->
   <header class="topbar">
     <div class="brand">
+      <img src="icons/cg-icon-96.png" alt="Cg" class="brand-logo" width="26" height="26" />
       <h1>輔大排課</h1>
       <select id="semSelect" class="sem-select" title="切換學期資料庫" data-picker-title="切換學期資料庫"></select>
       <div class="meter">
