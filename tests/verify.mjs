@@ -55,7 +55,13 @@ test("前端與後端程式碼語法皆正確", () => {
   if (py) {
     const res = spawnSync(
       py,
-      ["-m", "py_compile", path.join(ROOT, "scripts", "sync_semester.py"), path.join(ROOT, "server.py")],
+      [
+        "-m",
+        "py_compile",
+        path.join(ROOT, "scripts", "sync_semester.py"),
+        path.join(ROOT, "scripts", "sync_syllabi.py"),
+        path.join(ROOT, "server.py"),
+      ],
       { encoding: "utf8" }
     );
     assert.equal(res.status, 0, `Python compile failed: ${res.stderr}`);
@@ -137,6 +143,16 @@ test("115-2 資管與資工課程完整收錄且分類精確（含雲端學程�
   assert.ok(tele, "Missing D510118916 under CSIE");
   assert.equal(tele.extCap, 40);
   assert.equal(dayCsie.filter((c) => c.extCap > 0).length, 1);
+
+  // Verify official 115-2 syllabi & grading weights + teacher reviews are populated
+  const withGrading = s1152.courses.filter((c) => c.grading);
+  const withReview = s1152.courses.filter((c) => c.sweet && c.sweet !== "未確認");
+  assert.ok(withGrading.length >= 500, `Expected >=500 courses with official grading weights, got ${withGrading.length}`);
+  assert.ok(withReview.length >= 100, `Expected >=100 courses with verified teacher reviews, got ${withReview.length}`);
+
+  const svc = dayIm.find((c) => c.code === "D740324500");
+  assert.ok(svc?.grading?.includes("30%"), `Expected official grading on D740324500, got ${svc?.grading}`);
+  assert.equal(svc?.sweet, "中偏甜");
 
   // Verify 115-1 bundle also loads cleanly
   const s1151 = loadSemesterBundle("115-1");
@@ -305,16 +321,15 @@ async function runBrowserAndServerSuite(screenshotDir) {
     await evalJs(`localStorage.clear(); location.reload();`);
     await new Promise((r) => setTimeout(r, 700));
 
-    // Verify category pills, legend, topbar, and deptSelect strictly exclude 資工 & 全校
+    // Verify ONLY the 5 requested category pills exist and exclude 精選, 資工, 全校
     const scopeCheck = await evalJs(`(() => {
       const segs = [...document.querySelectorAll('#catPills .seg')].map(b => b.dataset.filter + ':' + b.textContent.trim());
       const legend = document.querySelector('.legend').textContent;
       const meter = document.querySelector('.meter').textContent;
-      const deptOpts = [...document.querySelectorAll('#deptSelect option')].map(o => o.value);
-      return { segs, legend, meter, deptOpts };
+      const firstCardBrief = document.querySelector('.card .c-brief')?.textContent || '';
+      return { segs, legend, meter, firstCardBrief };
     })()`);
     assert.deepEqual(scopeCheck.segs, [
-      "featured:精選",
       "req:必修",
       "dept:系選",
       "im:資管",
@@ -324,12 +339,14 @@ async function runBrowserAndServerSuite(screenshotDir) {
     assert.equal(scopeCheck.legend.includes("資工"), false, "Legend should not show 資工");
     assert.equal(scopeCheck.legend.includes("其他系"), false, "Legend should not show 其他系");
     assert.equal(scopeCheck.meter.includes("資工"), false, "Topbar meter should not show 資工");
-    assert.equal(scopeCheck.deptOpts.includes("51"), false, "deptSelect should exclude 51 (資工)");
-    assert.equal(scopeCheck.deptOpts.includes("01"), false, "deptSelect should exclude 01 (中文系)");
-    assert.ok(scopeCheck.deptOpts.includes("74"), "deptSelect should include 74 (資管)");
-    assert.ok(scopeCheck.deptOpts.includes("1R"), "deptSelect should include 1R (物理電物)");
+    assert.ok(
+      scopeCheck.firstCardBrief.includes("在幹嘛：") &&
+        scopeCheck.firstCardBrief.includes("配分：") &&
+        scopeCheck.firstCardBrief.includes("老師給分："),
+      `Card missing required 3 info rows: ${scopeCheck.firstCardBrief}`
+    );
 
-    // Switch to dark mode & select IM x2 (exceeding 3-credit limit) + Lab A + Dept + GE + PE
+    // Switch to dark mode & select IM x2 + Lab A + Dept + GE + PE, inspect IM tab
     const pickRes = await evalJs(`(() => {
       document.getElementById('themeBtn').click();
       const p = window.__FJU_PICKER__;
@@ -377,11 +394,38 @@ async function runBrowserAndServerSuite(screenshotDir) {
     assert.equal(pickRes.noteText.includes("資工"), false, "IM note should not mention 資工");
     assert.ok(pickRes.rawCountText.includes("62") || pickRes.rawCountText.includes("65"), `Expected raw DB count when toggled off: ${pickRes.rawCountText}`);
     await new Promise((r) => setTimeout(r, 240));
-    await snap("v4_dark_115_2_im_1440.png");
+    await snap("v5_dark_115_2_im_1440.png");
 
-    // Verify searching CSIE or unrelated dept returns 0 results, while in-scope search works
+    // Verify GE tab + "只看給分甜" + "只看無期中期末考" filters + snap!
+    const geFilterRes = await evalJs(`(() => {
+      document.querySelector('[data-filter="ge"]').click();
+      const allGe = document.querySelectorAll('.card').length;
+      document.getElementById('onlySweetBtn').click();
+      const sweetCards = [...document.querySelectorAll('.card')];
+      const sweetAllHigh = sweetCards.every(c => !!c.querySelector('.t-sweet-high'));
+      document.getElementById('onlyNoExamBtn').click();
+      const sweetNoExamCards = [...document.querySelectorAll('.card')];
+      const allNoExam = sweetNoExamCards.every(c => !!c.querySelector('.t-noexam'));
+      return {
+        allGe,
+        sweetCount: sweetCards.length,
+        sweetAllHigh,
+        sweetNoExamCount: sweetNoExamCards.length,
+        allNoExam,
+      };
+    })()`);
+    assert.ok(geFilterRes.allGe >= 50);
+    assert.ok(geFilterRes.sweetCount >= 15, `Expected >=15 verified sweet GE courses, got ${geFilterRes.sweetCount}`);
+    assert.equal(geFilterRes.sweetAllHigh, true, "onlySweet filter returned non-sweet course");
+    assert.ok(geFilterRes.sweetNoExamCount >= 5, `Expected >=5 sweet + no-exam GE courses, got ${geFilterRes.sweetNoExamCount}`);
+    assert.equal(geFilterRes.allNoExam, true, "onlyNoExam filter returned course with exams");
+    await new Promise((r) => setTimeout(r, 150));
+    await snap("v5_dark_115_2_ge_sweet_noexam_1440.png");
+
+    // Reset sweet/noExam, test cross-5-tab search & verify CSIE / unrelated dept excluded
     const searchRes = await evalJs(`(async () => {
-      document.querySelector('[data-filter="featured"]').click();
+      document.getElementById('resetFiltersBtn').click();
+      document.querySelector('[data-filter="dept"]').click();
       const inp = document.getElementById('searchInput');
 
       inp.value = '遠距醫療健康服務';
@@ -402,7 +446,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
     })()`);
     assert.equal(searchRes.csieHits, 0, "CSIE courses must be excluded from search results");
     assert.equal(searchRes.otherHits, 0, "Unrelated school-wide courses must be excluded from search results");
-    assert.ok(searchRes.geHits >= 1, `Expected in-scope search match for 理財, got ${searchRes.geHits}`);
+    assert.ok(searchRes.geHits >= 1, `Expected cross-5-tab search match for 理財, got ${searchRes.geHits}`);
 
     // Clear search & test FJU-SIS-MCP grade JSON import
     const sisImportRes = await evalJs(`(() => {
@@ -447,7 +491,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
       document.getElementById('themeBtn').click();
       await window.__FJU_PICKER__.switchSemester('115-1');
       const st1151 = window.__FJU_PICKER__.getState();
-      document.querySelector('[data-filter="featured"]').click();
+      document.querySelector('[data-filter="im"]').click();
       return {
         semId: st1151.currentSemId,
         totalCourses: st1151.totalCourses,
@@ -460,7 +504,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
     assert.ok(semSwitchRes.lockedCount >= 3, `Expected auto-locked 115-1 required courses, got ${semSwitchRes.lockedCount}`);
     assert.equal(semSwitchRes.topbarOverflow, false, "Topbar overflows at 1280px");
     await new Promise((r) => setTimeout(r, 240));
-    await snap("v4_light_115_1_1280.png");
+    await snap("v5_light_115_1_1280.png");
 
     // Switch back to 115-2 and verify 115-2 selections survived!
     const backRes = await evalJs(`(async () => {

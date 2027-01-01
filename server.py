@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import sync_semester  # noqa: E402
+import sync_syllabi  # noqa: E402
 
 
 def _find_fjusis() -> str | None:
@@ -163,7 +164,11 @@ class CoursePickerHandler(SimpleHTTPRequestHandler):
 
             try:
                 manifest = sync_semester.sync_semesters([(hy, ht)])
-                synced = next((s for s in manifest["semesters"] if s["semId"] == f"{hy}-{ht}"), None)
+                sem_id = f"{hy}-{ht}"
+                if body.get("withSyllabi", True):
+                    sync_syllabi.sync_syllabi(sem_id, resume=True)
+                    manifest = json.loads((sync_semester.DATA_DIR / "manifest.json").read_text(encoding="utf-8"))
+                synced = next((s for s in manifest["semesters"] if s["semId"] == sem_id), None)
                 self._send_json(HTTPStatus.OK, {"ok": True, "synced": synced, "manifest": manifest})
             except Exception as exc:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})

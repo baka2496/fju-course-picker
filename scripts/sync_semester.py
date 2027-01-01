@@ -34,6 +34,7 @@ DATA_DIR = ROOT / "data"
 SEM_DIR = DATA_DIR / "semesters"
 DB_PATH = DATA_DIR / "courses.db"
 NOTES_PATH = DATA_DIR / "curated_notes.json"
+REVIEWS_PATH = DATA_DIR / "teacher_reviews.json"
 
 API_BASE = "https://travellerlink.fju.edu.tw"
 BASICS_PATH = "/FjuCourse/api/CourseStudent/CourseStudentQueryByBasics"
@@ -402,10 +403,45 @@ def load_curated_notes() -> dict[str, dict[str, dict[str, str]]]:
     return json.loads(NOTES_PATH.read_text(encoding="utf-8"))
 
 
+def load_teacher_reviews() -> dict[str, Any]:
+    if not REVIEWS_PATH.exists():
+        return {"byTeacher": {}, "byCourseTeacher": {}}
+    return json.loads(REVIEWS_PATH.read_text(encoding="utf-8"))
+
+
+def match_teacher_review(
+    reviews: dict[str, Any], teacher: str, course_name: str, code: str
+) -> dict[str, Any] | None:
+    by_ct = reviews.get("byCourseTeacher") or {}
+    by_t = reviews.get("byTeacher") or {}
+
+    if code in by_ct:
+        return by_ct[code]
+
+    # Try exact course+teacher key or primary teacher name
+    primary_tch = teacher.split("／")[0].strip()
+    norm_name = course_name.replace("（", "(").replace("）", ")").strip()
+    for key in (f"{norm_name}|{primary_tch}", f"{course_name}|{primary_tch}", f"{course_name}|{teacher}"):
+        if key in by_ct:
+            return by_ct[key]
+
+    if primary_tch in by_t:
+        return by_t[primary_tch]
+    return None
+
+
 def export_static_bundles(conn: sqlite3.Connection) -> dict[str, Any]:
     """Export compact JSON & file://-compatible JS bundles from SQLite."""
     SEM_DIR.mkdir(parents=True, exist_ok=True)
     curated_all = load_curated_notes()
+    reviews_all = load_teacher_reviews()
+
+    # Check if syllabi table exists
+    has_syllabi_table = bool(
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='syllabi'"
+        ).fetchone()
+    )
 
     sem_rows = conn.execute(
         "SELECT sem_id, hy, ht, label, total_courses, day_courses, synced_at, source "
@@ -416,6 +452,19 @@ def export_static_bundles(conn: sqlite3.Connection) -> dict[str, Any]:
     for row in sem_rows:
         sem_id, hy, ht, label, total_courses, day_courses, synced_at, source = row
         sem_notes = curated_all.get(sem_id, {})
+
+        syllabi_map: dict[int, tuple[Any, ...]] = {}
+        if has_syllabi_table:
+            for sr in conn.execute(
+                """
+                SELECT jon_cou_sn, summary, obj_zh, grading_text, grading_explain,
+                       big_exam_pct, all_exam_pct, report_pct, participate_pct,
+                       norms, book, has_outline
+                FROM syllabi WHERE sem_id = ?
+                """,
+                (sem_id,),
+            ).fetchall():
+                syllabi_map[sr[0]] = sr
 
         course_rows = conn.execute(
             """
@@ -460,6 +509,8 @@ def export_static_bundles(conn: sqlite3.Connection) -> dict[str, Any]:
             # Attach curated notes strictly by exact registration code so DK cross-listed
             # fee-bearing sections never inherit the regular department section's notes
             curated = sem_notes.get(code)
+            syl = syllabi_map.get(jon_cou_sn)
+            rev = match_teacher_review(reviews_all, teacher, name, code)
 
             item: dict[str, Any] = {
                 "id": cid,
@@ -499,6 +550,49 @@ def export_static_bundles(conn: sqlite3.Connection) -> dict[str, Any]:
                 item["skill"] = teacher_skill
             if auth_code and auth_code != "否":
                 item["auth"] = auth_code
+
+            if syl:
+                (
+                    _,
+                    syl_summary,
+                    syl_obj_zh,
+                    syl_grading_text,
+                    syl_grading_explain,
+                    syl_big_exam_pct,
+                    syl_all_exam_pct,
+                    syl_report_pct,
+                    syl_part_pct,
+                    syl_norms,
+                    syl_book,
+                    syl_has_outline,
+                ) = syl
+                item["sylStatus"] = "ok" if syl_has_outline else "empty"
+                if syl_summary:
+                    item["sylSummary"] = syl_summary
+                if syl_obj_zh and syl_obj_zh != syl_summary:
+                    item["sylFull"] = syl_obj_zh[:600]
+                if syl_grading_text:
+                    item["grading"] = syl_grading_text
+                if syl_grading_explain:
+                    item["gradingExplain"] = syl_grading_explain[:360]
+                if syl_has_outline:
+                    item["examPct"] = syl_big_exam_pct
+                    item["allExamPct"] = syl_all_exam_pct
+                    item["reportPct"] = syl_report_pct
+                if syl_norms:
+                    item["norms"] = syl_norms[:220]
+                if syl_book:
+                    item["book"] = syl_book[:180]
+
+            if rev:
+                item["sweet"] = rev.get("sweetness", "未確認")
+                if rev.get("workload"):
+                    item["load"] = rev["workload"]
+                if rev.get("summary"):
+                    item["review"] = rev["summary"]
+                if rev.get("source"):
+                    item["reviewSrc"] = rev["source"]
+
             if curated:
                 item["shortWhat"] = curated.get("shortWhat", "")
                 item["shortGrade"] = curated.get("shortGrade", "")

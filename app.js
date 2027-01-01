@@ -91,17 +91,29 @@
   let hideD1 = true;
 
   // Filter state
-  let activeCat = 'featured';
+  let activeCat = 'dept';
   let activeGeField = 'all';
   let searchQuery = '';
-  let deptFilter = '';
+  let sortMode = 'smart';
   let divFilter = 'D';
   let dayFilter = 'all';
   let hideUnaddable = true;
+  let onlySweet = false;
+  let onlyNoExam = false;
   let onlyOpenExt = false;
   let onlyNoConflict = false;
   let activeSlotFilter = null; // { day, periodIdx } or null
   let visibleLimit = PAGE_CHUNK;
+
+  const SWEET_RANK = {
+    極甜: 5,
+    甜: 4,
+    中偏甜: 3,
+    普通: 2,
+    兩極: 1,
+    未確認: 0,
+    偏硬: -2,
+  };
 
   // --- Utilities ---
   function escapeHtml(str) {
@@ -401,39 +413,21 @@
 
     // Reset transient filters on semester switch
     activeSlotFilter = null;
-    deptFilter = '';
     visibleLimit = PAGE_CHUNK;
     populateDepartmentSelects(data);
     renderSemSelect();
-    document.title = `輔大排課 ${semId}｜全校課程資料庫`;
+    document.title = `輔大排課 ${semId}｜課程評鑑與配分`;
     render();
   }
 
   function populateDepartmentSelects(semData) {
-    const deptSel = document.getElementById('deptSelect');
     const prefMajorSel = document.getElementById('prefMajorDpt');
-
-    // Only show in-scope departments (exclude 資工 & unrelated school-wide depts) in catalog filter
-    const allowedDpts = new Set();
-    for (const c of semData.courses || []) {
-      if (!isExcludedCategory(classifyCourse(c))) allowedDpts.add(c.dpt);
-    }
-
-    const opts = ['<option value="">全部相關系所</option>'];
     const majorOpts = [];
     for (const d of semData.departments || []) {
-      if (allowedDpts.has(d.dpt)) {
-        const label = `${d.dpt} ${d.label} (${d.count})`;
-        opts.push(`<option value="${escapeHtml(d.dpt)}">${escapeHtml(label)}</option>`);
-      }
       majorOpts.push(
         `<option value="${escapeHtml(d.dpt)}">${escapeHtml(d.dpt)} ${escapeHtml(d.label)}</option>`
       );
     }
-    deptSel.innerHTML = opts.join('');
-    if (!allowedDpts.has(deptFilter)) deptFilter = '';
-    deptSel.value = deptFilter;
-
     prefMajorSel.innerHTML = majorOpts.join('');
     if (semData.departments.some((d) => d.dpt === prefs.majorDpt)) {
       prefMajorSel.value = prefs.majorDpt;
@@ -557,47 +551,58 @@
     return false;
   }
 
-  // --- Filtering & Sorting across ALL 5,600+ courses ---
+  function isSweetCourse(c) {
+    return c.sweet === '極甜' || c.sweet === '甜' || c.sweet === '中偏甜';
+  }
+
+  function isNoBigExam(c) {
+    return c.sylStatus === 'ok' && typeof c.examPct === 'number' && c.examPct === 0;
+  }
+
+  function getRecommendationScore(c, hasLockedConflict) {
+    let score = 0;
+    if (hasLockedConflict) score -= 60;
+    const sw = SWEET_RANK[c.sweet || '未確認'] ?? 0;
+    score += sw * 7;
+    if (c.sylStatus === 'ok' && typeof c.examPct === 'number') {
+      if (c.examPct === 0) score += 14;
+      else if (c.examPct <= 40) score += 6;
+      else if (c.examPct >= 65) score -= 6;
+    }
+    if (c.extCap > 0 || c.dpt === prefs.majorDpt) score += 15;
+    if (c.shortWhat || c.sylSummary) score += 4;
+    if (c.term === '學年' && currentSemData?.ht === 2 && c.dpt !== prefs.majorDpt) score -= 18;
+    if (c.code.startsWith('DK')) score -= 9;
+    return score;
+  }
+
+  // --- Filtering & Sorting across the 5 focused categories ---
   function getFilteredCourses() {
     if (!currentSemData) return [];
     const q = searchQuery.trim().toLowerCase();
-    const hasFeaturedNotes = currentSemData.courses.some((c) => c.shortWhat);
+    const crossTabSearch = Boolean(q || activeSlotFilter);
 
     const matches = [];
     for (const c of currentSemData.courses) {
       if (divFilter !== 'ALL' && c.div !== divFilter) continue;
       if (hideUnaddable && isUnaddableCourse(c)) continue;
       if (hideD1 && hasD1(c)) continue;
+      if (onlySweet && !isSweetCourse(c)) continue;
+      if (onlyNoExam && !isNoBigExam(c)) continue;
       if (onlyOpenExt && c.extCap <= 0) continue;
-      if (deptFilter && c.dpt !== deptFilter) continue;
 
       const cat = classifyCourse(c);
       if (isExcludedCategory(cat)) continue;
 
-      if (activeCat === 'featured') {
-        const hasActiveLookup = Boolean(q || deptFilter || activeSlotFilter);
-        if (!hasActiveLookup) {
-          const isMajorOrSibling =
-            c.dpt === prefs.majorDpt ||
-            (prefs.siblingDpts || []).includes(c.dpt) ||
-            isOwnMajorEthics(c);
-          if (hasFeaturedNotes) {
-            if (!c.shortWhat && !isMajorOrSibling) continue;
-          } else {
-            if (!isMajorOrSibling && cat !== 'im') continue;
-          }
+      if (!crossTabSearch) {
+        if (activeCat === 'req' && cat !== 'req') continue;
+        else if (activeCat === 'dept' && cat !== 'dept') continue;
+        else if (activeCat === 'im' && cat !== 'im') continue;
+        else if (activeCat === 'core' && cat !== 'core') continue;
+        else if (activeCat === 'ge') {
+          if (cat !== 'ge') continue;
+          if (activeGeField !== 'all' && c.dpt !== activeGeField) continue;
         }
-      } else if (activeCat === 'req') {
-        if (cat !== 'req') continue;
-      } else if (activeCat === 'dept') {
-        if (cat !== 'dept') continue;
-      } else if (activeCat === 'im') {
-        if (cat !== 'im') continue;
-      } else if (activeCat === 'core') {
-        if (cat !== 'core') continue;
-      } else if (activeCat === 'ge') {
-        if (cat !== 'ge') continue;
-        if (activeGeField !== 'all' && c.dpt !== activeGeField) continue;
       }
 
       if (activeSlotFilter) {
@@ -617,41 +622,50 @@
       }
 
       if (q) {
-        const hay = `${c.name} ${c.teacher} ${c.code} ${c.mainCode || ''} ${c.deptName} ${c.room} ${c.geGroup || ''} ${c.shortWhat || ''}`.toLowerCase();
+        const hay = `${c.name} ${c.teacher} ${c.code} ${c.mainCode || ''} ${c.deptName} ${c.room} ${c.geGroup || ''} ${c.shortWhat || ''} ${c.sylSummary || ''} ${c.grading || ''} ${c.review || ''}`.toLowerCase();
         if (!hay.includes(q)) continue;
       }
 
       matches.push(c);
     }
 
-    // Sort: non-conflicting-with-locked & curated notes & open seats first, then chronological slot
     const lockedConflictSet = new Set();
     for (const c of matches) {
       if (!selectedIds.has(c.id) && getConflicts(c).some((o) => lockedIds.has(o.id))) {
         lockedConflictSet.add(c.id);
       }
     }
+
     matches.sort((a, b) => {
-      const aBlock = lockedConflictSet.has(a.id) ? 1 : 0;
-      const bBlock = lockedConflictSet.has(b.id) ? 1 : 0;
-      if (aBlock !== bBlock) return aBlock - bBlock;
-
-      const aNote = a.shortWhat ? 0 : 1;
-      const bNote = b.shortWhat ? 0 : 1;
-      if (aNote !== bNote) return aNote - bNote;
-
-      const aOpen = a.extCap > 0 || a.dpt === prefs.majorDpt ? 0 : 1;
-      const bOpen = b.extCap > 0 || b.dpt === prefs.majorDpt ? 0 : 1;
-      if (aOpen !== bOpen) return aOpen - bOpen;
-
-      const aDk = a.code.startsWith('DK') ? 1 : 0;
-      const bDk = b.code.startsWith('DK') ? 1 : 0;
-      if (aDk !== bDk) return aDk - bDk;
-
       const aSlot = a.slots.length ? a.slots[0][0] * 100 + a.slots[0][1] : 9999;
       const bSlot = b.slots.length ? b.slots[0][0] * 100 + b.slots[0][1] : 9999;
-      if (aSlot !== bSlot) return aSlot - bSlot;
 
+      if (sortMode === 'time') {
+        return aSlot - bSlot || a.code.localeCompare(b.code);
+      }
+      if (sortMode === 'openSeats') {
+        if (b.extCap !== a.extCap) return b.extCap - a.extCap;
+        return getRecommendationScore(b, lockedConflictSet.has(b.id)) - getRecommendationScore(a, lockedConflictSet.has(a.id));
+      }
+      if (sortMode === 'sweet') {
+        const aSw = SWEET_RANK[a.sweet || '未確認'] ?? 0;
+        const bSw = SWEET_RANK[b.sweet || '未確認'] ?? 0;
+        if (bSw !== aSw) return bSw - aSw;
+        return getRecommendationScore(b, lockedConflictSet.has(b.id)) - getRecommendationScore(a, lockedConflictSet.has(a.id));
+      }
+      if (sortMode === 'lessExam') {
+        const aEx = a.sylStatus === 'ok' && typeof a.examPct === 'number' ? a.examPct : 101;
+        const bEx = b.sylStatus === 'ok' && typeof b.examPct === 'number' ? b.examPct : 101;
+        if (aEx !== bEx) return aEx - bEx;
+        return getRecommendationScore(b, lockedConflictSet.has(b.id)) - getRecommendationScore(a, lockedConflictSet.has(a.id));
+      }
+
+      // Default: 'smart' comprehensive recommendation (sweetness + low exam + open seats + no locked conflict)
+      const diff =
+        getRecommendationScore(b, lockedConflictSet.has(b.id)) -
+        getRecommendationScore(a, lockedConflictSet.has(a.id));
+      if (diff !== 0) return diff;
+      if (aSlot !== bSlot) return aSlot - bSlot;
       return a.code.localeCompare(b.code);
     });
 
@@ -748,6 +762,8 @@
     const d1Btn = document.getElementById('hideD1Btn');
     d1Btn.classList.toggle('active', hideD1);
     d1Btn.textContent = hideD1 ? '✓ 排除早八' : '排除早八';
+    document.getElementById('onlySweetBtn').classList.toggle('active', onlySweet);
+    document.getElementById('onlyNoExamBtn').classList.toggle('active', onlyNoExam);
     document.getElementById('onlyOpenBtn').classList.toggle('active', onlyOpenExt);
     document.getElementById('noConflictBtn').classList.toggle('active', onlyNoConflict);
 
@@ -929,34 +945,36 @@
     scroller.innerHTML = '';
 
     const shown = Math.min(matches.length, visibleLimit);
+    const crossHint = searchQuery.trim() || activeSlotFilter ? '跨 5 類搜尋｜' : '';
     document.getElementById('resultCount').textContent =
-      `顯示 ${shown} / 共 ${matches.length.toLocaleString()} 門（${currentSemId}｜已排除資工與全校他系）`;
+      `${crossHint}顯示 ${shown} / 共 ${matches.length.toLocaleString()} 門（${currentSemId}）`;
 
     // Contextual info banner for IM tab
-    if (activeCat === 'im') {
+    if (activeCat === 'im' && !searchQuery.trim() && !activeSlotFilter) {
       const allIm = currentSemData.courses.filter((c) => (divFilter === 'ALL' || c.div === divFilter) && classifyCourse(c) === 'im');
       const addableIm = allIm.filter((c) => !c.kind.includes('拒加'));
       const openIm = addableIm.filter((c) => c.extCap > 0);
       const note = document.createElement('div');
       note.className = 'filter-note';
-      note.innerHTML = `<b>資管系 ${escapeHtml(currentSemId)} 開課現況：</b>資料庫共 ${allIm.length} 門（已自動排除 ${allIm.length - addableIm.length} 門拒加／資訊系統專題／導師時間）；可加選 <b>${addableIm.length}</b> 門中，<b>${openIm.length}</b> 門開放外系名額。`;
+      note.innerHTML = `<b>資管系 ${escapeHtml(currentSemId)} 開課現況：</b>資料庫共 ${allIm.length} 門（已自動排除 ${allIm.length - addableIm.length} 門拒加／資訊系統專題／導師時間）；可加選 <b>${addableIm.length}</b> 門中，<b>${openIm.length}</b> 門開放外系名額，已依甜度、考試比例與名額排序。`;
       scroller.appendChild(note);
     }
 
     if (!matches.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
-      empty.innerHTML = `沒有符合條件的課程。<br><button id="searchAllFallbackBtn" type="button" class="btn" style="margin-top:10px">重設篩選並回到「精選」</button>`;
+      empty.innerHTML = `沒有符合條件的課程。<br><button id="searchAllFallbackBtn" type="button" class="btn" style="margin-top:10px">重設篩選條件</button>`;
       scroller.appendChild(empty);
       empty.querySelector('#searchAllFallbackBtn').onclick = () => {
-        activeCat = 'featured';
-        deptFilter = '';
+        searchQuery = '';
+        onlySweet = false;
+        onlyNoExam = false;
         onlyOpenExt = false;
         onlyNoConflict = false;
         dayFilter = 'all';
         activeSlotFilter = null;
         visibleLimit = PAGE_CHUNK;
-        document.getElementById('deptSelect').value = '';
+        document.getElementById('searchInput').value = '';
         render();
       };
       return;
@@ -1010,6 +1028,57 @@
       const passedBadge = passed ? '<span class="tag t-passed">✓ 已修過</span>' : '';
       const termBadge = c.term === '學年' ? '<span class="tag t-meta">學年課</span>' : '';
 
+      // Teacher grading generosity badge
+      const sw = c.sweet || '未確認';
+      let sweetCls = 't-sweet-unk';
+      let sweetLabel = '給分未確認';
+      if (sw === '極甜' || sw === '甜' || sw === '中偏甜') {
+        sweetCls = 't-sweet-high';
+        sweetLabel = sw === '極甜' ? '給分極甜' : sw === '甜' ? '給分甜' : '給分中偏甜';
+      } else if (sw === '普通' || sw === '兩極') {
+        sweetCls = 't-sweet-mid';
+        sweetLabel = sw === '兩極' ? '評價兩極' : '給分普通';
+      } else if (sw === '偏硬') {
+        sweetCls = 't-sweet-hard';
+        sweetLabel = '給分偏硬';
+      }
+      const sweetBadge = `<span class="tag ${sweetCls}" title="綜合公開學生評價（Dcard／PTT）">${sweetLabel}</span>`;
+
+      // Official exam proportion quick badge
+      let examBadge = '';
+      if (c.sylStatus === 'ok' && typeof c.examPct === 'number') {
+        if (c.examPct === 0) {
+          examBadge = '<span class="tag t-noexam" title="官方大綱期中與期末考配分為 0%">無期中期末考</span>';
+        } else {
+          examBadge = `<span class="tag t-meta" title="官方大綱期中考＋期末考合計佔比">期中/期末 ${c.examPct}%</span>`;
+        }
+      }
+
+      // Build the 3 core visible lines: (1) 在幹嘛 (2) 官方配分 (3) 老師給分口碑
+      const whatText = c.shortWhat || c.sylSummary || (c.sylStatus === 'empty' ? `官方 ${currentSemId} 大綱尚未上傳（未確認）` : `尚未同步官方大綱（未確認）`);
+      let gradeText = '';
+      let gradeHasOfficial = false;
+      if (c.grading) {
+        gradeHasOfficial = true;
+        gradeText = c.grading;
+      } else if (c.shortGrade) {
+        gradeText = `${c.shortGrade}`;
+      } else if (c.sylStatus === 'empty') {
+        gradeText = `官方 ${currentSemId} 配分尚未填寫（未確認）`;
+      } else {
+        gradeText = '尚未同步官方配分（未確認）';
+      }
+
+      let reviewText = '尚無公開評價（未確認）';
+      let reviewCls = '';
+      if (c.review) {
+        const loadPart = c.load && c.load !== '未確認' ? `・${c.load}` : '';
+        const srcPart = c.reviewSrc ? `（${c.reviewSrc}）` : '';
+        reviewText = `【${sw}${loadPart}】${c.review}${srcPart}`;
+        if (sw === '極甜' || sw === '甜' || sw === '中偏甜') reviewCls = 'rev-high';
+        else if (sw === '偏硬') reviewCls = 'rev-hard';
+      }
+
       const card = document.createElement('div');
       card.className = `card ${checked ? 'checked' : ''}`;
       card.innerHTML = `
@@ -1020,7 +1089,7 @@
               <div class="c-title-wrap">
                 <span class="c-name">${escapeHtml(c.name)}</span>
                 <span class="tag ${tg.cls}">${tg.text}${escapeHtml(geTagExtra)}</span>
-                ${kindBadge}${dkBadge}${termBadge}${langBadge}${passedBadge}
+                ${sweetBadge}${examBadge}${kindBadge}${dkBadge}${termBadge}${langBadge}${passedBadge}
               </div>
               <div class="c-right">
                 <span class="seat-pill ${seatCls}" title="系統外系名額／總人數">${escapeHtml(seatLabel)}</span>
@@ -1028,15 +1097,12 @@
               </div>
             </div>
             <div class="c-meta">${escapeHtml(c.deptName)} · ${escapeHtml(c.teacher)} · ${escapeHtml(c.timeText)} · ${escapeHtml(c.room)}</div>
-            ${
-              c.shortWhat || c.shortGrade
-                ? `<div class="c-brief">
-                    ${c.shortWhat ? `<div><b>學什麼：</b><span>${escapeHtml(c.shortWhat)}</span></div>` : ''}
-                    ${c.shortGrade ? `<div><b>算分：</b><span>${escapeHtml(c.shortGrade)}</span></div>` : ''}
-                  </div>`
-                : ''
-            }
-            ${userNote ? `<div class="c-brief"><div><b>我的筆記：</b><span>${escapeHtml(userNote)}</span></div></div>` : ''}
+            <div class="c-brief">
+              <div class="c-brief-row"><b>在幹嘛：</b><span>${escapeHtml(whatText)}</span></div>
+              <div class="c-brief-row"><b>配分：</b><span class="${gradeHasOfficial ? 'grade-strong' : ''}">${escapeHtml(gradeText)}</span></div>
+              <div class="c-brief-row"><b>老師給分：</b><span class="${reviewCls}">${escapeHtml(reviewText)}</span></div>
+              ${userNote ? `<div class="c-brief-row"><b>我的筆記：</b><span>${escapeHtml(userNote)}</span></div>` : ''}
+            </div>
             ${
               conflicts.length
                 ? `<div class="c-swap">${
@@ -1049,7 +1115,7 @@
           </div>
         </label>
         <details class="c-more">
-          <summary>詳情、代碼與筆記 ▾</summary>
+          <summary>完整大綱、配分細則與筆記 ▾</summary>
           <div class="more-box">
             <div><b>選課代碼：</b><span class="mono">${escapeHtml(c.code)}</span>${
               c.mainCode ? `（主開 <span class="mono">${escapeHtml(c.mainCode)}</span>）` : ''
@@ -1058,8 +1124,12 @@
               c.prio ? `｜<b>優先順序：</b>${escapeHtml(c.prio)}` : ''
             }</div>
             ${c.geGroup ? `<div><b>通識領域：</b>${escapeHtml(c.geField)} — ${escapeHtml(c.geGroup)}</div>` : ''}
+            ${c.sylFull ? `<div><b>官方課程目標：</b>${escapeHtml(c.sylFull)}</div>` : ''}
+            ${c.gradingExplain ? `<div><b>官方評量說明：</b>${escapeHtml(c.gradingExplain)}</div>` : ''}
+            ${c.norms ? `<div><b>課堂規範：</b>${escapeHtml(c.norms)}</div>` : ''}
+            ${c.book ? `<div><b>指定用書：</b>${escapeHtml(c.book)}</div>` : ''}
             ${c.note ? `<div><b>官方備註：</b>${escapeHtml(c.note)}</div>` : ''}
-            ${c.detail ? `<div><b>整理說明：</b>${escapeHtml(c.detail)}</div>` : ''}
+            ${c.detail ? `<div><b>補充整理：</b>${escapeHtml(c.detail)}</div>` : ''}
             ${c.skill ? `<div><b>教師專長：</b>${escapeHtml(c.skill)}</div>` : ''}
             <div class="more-actions">
               <button type="button" class="btn" data-copy-code="${escapeHtml(c.code)}">複製代碼</button>
@@ -1446,9 +1516,8 @@
       }, 90);
     };
 
-    document.getElementById('deptSelect').onchange = (e) => {
-      deptFilter = e.target.value;
-      if (deptFilter) activeCat = 'featured';
+    document.getElementById('sortSelect').onchange = (e) => {
+      sortMode = e.target.value;
       visibleLimit = PAGE_CHUNK;
       document.getElementById('rightScroll').scrollTop = 0;
       render();
@@ -1486,6 +1555,18 @@
       showToast(hideD1 ? '已排除早八 D1 課程' : '已顯示早八 D1 課程');
     };
 
+    document.getElementById('onlySweetBtn').onclick = () => {
+      onlySweet = !onlySweet;
+      visibleLimit = PAGE_CHUNK;
+      render();
+    };
+
+    document.getElementById('onlyNoExamBtn').onclick = () => {
+      onlyNoExam = !onlyNoExam;
+      visibleLimit = PAGE_CHUNK;
+      render();
+    };
+
     document.getElementById('onlyOpenBtn').onclick = () => {
       onlyOpenExt = !onlyOpenExt;
       visibleLimit = PAGE_CHUNK;
@@ -1506,17 +1587,19 @@
 
     document.getElementById('resetFiltersBtn').onclick = () => {
       searchQuery = '';
-      deptFilter = '';
+      sortMode = 'smart';
       divFilter = 'D';
       dayFilter = 'all';
       activeGeField = 'all';
       hideUnaddable = true;
+      onlySweet = false;
+      onlyNoExam = false;
       onlyOpenExt = false;
       onlyNoConflict = false;
       activeSlotFilter = null;
       visibleLimit = PAGE_CHUNK;
       document.getElementById('searchInput').value = '';
-      document.getElementById('deptSelect').value = '';
+      document.getElementById('sortSelect').value = 'smart';
       document.getElementById('divSelect').value = 'D';
       render();
     };

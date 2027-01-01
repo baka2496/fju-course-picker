@@ -22,8 +22,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Sync semester courses from FJU SIS
-        run: python scripts/sync_semester.py "${{ inputs.semester }}"
+      - name: Sync semester courses and official syllabi from FJU SIS
+        run: |
+          python scripts/sync_semester.py "${{ inputs.semester }}"
+          python scripts/sync_syllabi.py "${{ inputs.semester }}"
       - name: Verify database and bundles
         run: node tests/verify.mjs
       - name: Commit updated database if changed

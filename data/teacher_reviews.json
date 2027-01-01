@@ -1,0 +1,492 @@
+{
+  "byTeacher": {
+    "陳慧琪": {
+      "sweetness": "極甜",
+      "workload": "適中",
+      "summary": "教學紮實有耐心，考題多從作業習題變化，認真跟上拿高分容易；缺點是板書有時較亂。",
+      "source": "Dcard 輔大版"
+    },
+    "吳至原": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "物理系口碑佛系名師，講解清楚、不太點名，基本要求達成就能安心拿高分。",
+      "source": "Dcard 輔大版"
+    },
+    "司馬忠": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "印度籍老師但中文佳、人溫和友善，報告與互動評分大方，學生口碑甜又涼。",
+      "source": "Dcard 輔大版"
+    },
+    "孫永信": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "講課邏輯清楚，相較系上大刀屬於正常好過、認真上課能穩拿不錯分數的老師。",
+      "source": "Dcard 輔大版"
+    },
+    "王律堯": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "老師人很好，上課步調偏平穩但把例題與作業做熟就不太會被當，甚至偶有補救機制。",
+      "source": "Dcard 輔大版"
+    },
+    "方德貴": {
+      "sweetness": "中偏甜",
+      "workload": "偏硬",
+      "summary": "系上公認大好人，教學推導嚴謹紮實、作業規定明確，肯付出努力給分合理友善。",
+      "source": "Dcard 輔大版"
+    },
+    "林更青": {
+      "sweetness": "普通",
+      "workload": "適中",
+      "summary": "老師人不錯但講課語調較易催眠，分數不算特別甜也不算大刀，偏向自讀與跟上小考。",
+      "source": "Dcard 輔大版／OPT"
+    },
+    "項維巍": {
+      "sweetness": "普通",
+      "workload": "適中",
+      "summary": "教學邏輯清晰、口條好，屬於硬底子紮實派好老師，分數反映實力。",
+      "source": "Dcard 輔大版"
+    },
+    "張敏娟": {
+      "sweetness": "普通",
+      "workload": "偏硬",
+      "summary": "教學熱血認真，常用 Zuvio 互動點名與抽問，不能摸魚但能學到東西。",
+      "source": "Dcard 輔大版"
+    },
+    "劉建楠": {
+      "sweetness": "偏硬",
+      "workload": "偏硬",
+      "summary": "物理系著名硬底子教授，作業與隨堂要求重，混分易陣亡，但認真投入能紮實學到功夫。",
+      "source": "Dcard 輔大版"
+    },
+    "洪玉舜": {
+      "sweetness": "極甜",
+      "workload": "適中",
+      "summary": "學生公認天使老師，會同步錄影且課堂舉手互動有加分，正常準備考試就能拿高分。",
+      "source": "Dcard 輔大版"
+    },
+    "林湘霖": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "外系超友善的天使老師，氣氛輕鬆、給分高，但留意點名與上課禁滑手機規定。",
+      "source": "Dcard 輔大版"
+    },
+    "張銀益": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "外系熱門選修，人隨和風趣，常給考前範圍，不需深奧程式，依規定交報告好過且甜。",
+      "source": "Dcard 輔大版／OPT"
+    },
+    "林青峰": {
+      "sweetness": "甜",
+      "workload": "適中",
+      "summary": "教學幽默由淺入深、對新手友善，上機作業需花時間但全勤交齊作業期末給分甜。",
+      "source": "Dcard 輔大版"
+    },
+    "董惟鳳": {
+      "sweetness": "中偏甜",
+      "workload": "偏硬",
+      "summary": "給分偏甜且免寫複雜程式，但小作業、心得與分組報告細碎事項多，會比較忙。",
+      "source": "Dcard 輔大版"
+    },
+    "呂奇傑": {
+      "sweetness": "中偏甜",
+      "workload": "偏硬",
+      "summary": "AI 領域強者，課程重邏輯建模與專案報告，有挑戰性但認真完成給分合理大方。",
+      "source": "Dcard 輔大版"
+    },
+    "王冠云": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "老師親切重視觀念理解，具實務背景，建議具備基礎程式邏輯會比較輕鬆。",
+      "source": "Dcard 輔大版"
+    },
+    "林雪瑜": {
+      "sweetness": "普通",
+      "workload": "適中",
+      "summary": "教學紮實、要求明確，包含小考、期中期末考與報告，照進度念可穩健通過。",
+      "source": "Dcard 輔大版"
+    },
+    "鄭美娟": {
+      "sweetness": "普通",
+      "workload": "適中",
+      "summary": "重小組討論與企劃個案分析，考前多會給方向，組員協作份量較多。",
+      "source": "Dcard 輔大版"
+    },
+    "林雅文": {
+      "sweetness": "普通",
+      "workload": "適中",
+      "summary": "緊貼實務與專案管理，包含書面與小組口頭報告，風格中規中矩紮實。",
+      "source": "Dcard 輔大版"
+    },
+    "石佳惠": {
+      "sweetness": "普通",
+      "workload": "偏硬",
+      "summary": "重視個案實作與上機練習，能學到數據／程式技術但需花時間投入。",
+      "source": "Dcard 輔大版"
+    },
+    "廖建翔": {
+      "sweetness": "普通",
+      "workload": "偏硬",
+      "summary": "技術實作導向、要求細緻，有階段作業與專案，無網頁／程式基礎者負荷偏重。",
+      "source": "Dcard 輔大版"
+    },
+    "蔡明志": {
+      "sweetness": "兩極",
+      "workload": "偏硬",
+      "summary": "上課偏傳統且有上機考，高度仰賴自學與助教練習，分數主要看期中期末表現。",
+      "source": "Dcard 輔大版"
+    },
+    "李禮孟": {
+      "sweetness": "兩極",
+      "workload": "偏硬",
+      "summary": "老師人好但極重實地考察與團隊活動實作，想學實務很推、想涼過者慎選。",
+      "source": "Dcard 輔大版"
+    },
+    "黃智榮": {
+      "sweetness": "偏硬",
+      "workload": "偏硬",
+      "summary": "多全英授課且互動抽問密集、小組作業多，普遍反映不算甜，常有期中退選潮。",
+      "source": "Dcard 輔大版"
+    },
+    "吳濟聰": {
+      "sweetness": "偏硬",
+      "workload": "偏硬",
+      "summary": "資管公認魔王級實務重課，強調團隊開發並會個別抽問程式碼，含金量高但不適合外系混學分。",
+      "source": "Dcard 輔大版"
+    },
+    "江明璋": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "輔大傳說級通識神課，每堂必點名、禁用筆電，交手寫筆記常拿 95–100 分。",
+      "source": "Dcard 輔大版"
+    },
+    "劉鴻裕": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "自然通識大熱門，幾乎不刁難出席，提供範例照做截圖上傳，90–99 分超常見。",
+      "source": "Dcard 輔大版"
+    },
+    "莊志光": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "考前一週發精準重點題庫，選擇題多從中出，熟讀輕鬆拿 90–98 分，每堂點名。",
+      "source": "Dcard 輔大版"
+    },
+    "李孟玲": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "超涼超甜熱門通識，人溫柔用心，無筆試、多用 Zuvio 互動加分與期末報告，90+ 容易。",
+      "source": "Dcard 輔大版"
+    },
+    "王麗卿": {
+      "sweetness": "極甜",
+      "workload": "適中",
+      "summary": "加分機會極多（逛展／打卡／上台），期末考前給明確重點，乖乖做滿常拿 90+ 甚至滿分。",
+      "source": "Dcard 輔大版"
+    },
+    "柯玉枝": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "佛心涼課，每堂數字點名但氣氛輕鬆，開書考提早給題目，普遍拿 90–94+。",
+      "source": "Dcard 輔大版"
+    },
+    "楊惟安": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "老師溫柔可愛，無期中期末筆試，按規定交讀書心得與團體報告分數非常漂亮。",
+      "source": "Dcard 輔大版"
+    },
+    "林義偉": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "上課欣賞歌劇氣氛輕鬆，重視出席會逐一點名，全勤交報告給分甜到常拿 90 左右。",
+      "source": "Dcard 輔大版"
+    },
+    "葉榮福": {
+      "sweetness": "極甜",
+      "workload": "適中",
+      "summary": "老師和善給分極大方（常拿 90–98 分），無筆試但分組活動與訪談報告較花心思。",
+      "source": "Dcard 輔大版"
+    },
+    "林麗珊": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "開書考（須備老師指定用書）並提供看展加分，禁用手機、重視點名，有買書穩拿高分。",
+      "source": "Dcard 輔大版"
+    },
+    "梅興": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "多採非同步／遠距很有彈性，老師熱心且小考會調分去最低，總成績普遍 90+。",
+      "source": "Dcard 輔大版"
+    },
+    "王霈": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "多為混成網課，影片有看、作業有交，選擇題考試友善且調分佛心，高分比例高。",
+      "source": "Dcard 輔大版"
+    },
+    "張子揚": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "上課風趣，考前給範圍且可帶一張 A4 大抄進場，CP 值極高的社會科學通識。",
+      "source": "Dcard 輔大版"
+    },
+    "蔡恪恕": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "神父授課氣氛超自由，雖全英但會提早給題庫，有交報告與考卷普遍拿 90 上下。",
+      "source": "Dcard 輔大版"
+    },
+    "楊慧如": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "免分組、無期中期末筆試，靠期中期末個人報告，看講義認真寫普遍拿 85–90+。",
+      "source": "Dcard 輔大版"
+    },
+    "韓千山": {
+      "sweetness": "甜",
+      "workload": "適中",
+      "summary": "給分大方且加分機會多，實務性強；缺點是平時作業與細碎事項較多。",
+      "source": "Dcard 輔大版"
+    },
+    "丁福寧": {
+      "sweetness": "甜",
+      "workload": "適中",
+      "summary": "嚴抓出席與禁用 3C，但全勤且照重點寫報告與申論考題，拿 90+ 甚至 98 分大有人在。",
+      "source": "Dcard 輔大版"
+    },
+    "戴宇光": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "課堂看電影寫心得＋分組分享，TronClass 點名時間充裕，整體偏涼且分數蠻甜。",
+      "source": "Dcard 輔大版"
+    },
+    "朱瑞月": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "像高中歷史課搭配學習單與家族史報告，考前給申論題方向，全勤交齊作業不難 90+。",
+      "source": "Dcard 輔大版"
+    },
+    "黃銘亮": {
+      "sweetness": "中偏甜",
+      "workload": "涼",
+      "summary": "老師幽默、上課禁用手機，以筆記與歌曲分析報告為主，全勤照做穩過偏甜。",
+      "source": "Dcard 輔大版"
+    },
+    "吳文勉": {
+      "sweetness": "中偏甜",
+      "workload": "涼",
+      "summary": "生活化好聽，隨堂學習單兼點名加分，期中期末考前看範圍不難通過。",
+      "source": "Dcard 輔大版"
+    },
+    "沈孝隆": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "每週拍照上傳作業，期中考有提示範圍，整體分數多落在 81–92 分。",
+      "source": "Dcard 輔大版"
+    },
+    "王翠蘭": {
+      "sweetness": "中偏甜",
+      "workload": "偏硬",
+      "summary": "絕非涼課、每週進度緊湊但老師超有耐心、實用性滿分，認真跟著做可拿 85–90+。",
+      "source": "Dcard 輔大版"
+    },
+    "李思賢": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "科學類考題對文組偏難，但老師期末會佛心大幅調分，全勤去考多半安全過關。",
+      "source": "Dcard 輔大版"
+    },
+    "徐美婷": {
+      "sweetness": "普通",
+      "workload": "適中",
+      "summary": "幾乎每堂點名，小組活動與心得作業偏繁雜，給分中規中矩不算最涼。",
+      "source": "Dcard 輔大版"
+    },
+    "潘東名": {
+      "sweetness": "兩極",
+      "workload": "偏硬",
+      "summary": "不點名但實作作業極繁重且拒遲交；認真照步驟做可拿 90+，混分會直接被當（分數兩極）。",
+      "source": "Dcard 輔大版"
+    },
+    "王臨風": {
+      "sweetness": "兩極",
+      "workload": "適中",
+      "summary": "讀書會討論風格，主動發言可拿 90–100，但高度吃老師主觀參與評分，內向者慎選。",
+      "source": "Dcard 輔大版"
+    },
+    "潘錫堂": {
+      "sweetness": "兩極",
+      "workload": "適中",
+      "summary": "須買課本開書考＋2500 字報告，立場鮮明、給分評價極兩極（有人 90+ 也有人 60–70）。",
+      "source": "Dcard 輔大版"
+    },
+    "劉富容": {
+      "sweetness": "兩極",
+      "workload": "適中",
+      "summary": "評價極兩極，自學照做可拿 90+，但多人反映助教帶課、規定細碎且溝通易踩雷。",
+      "source": "Dcard 輔大版"
+    },
+    "李永勳": {
+      "sweetness": "兩極",
+      "workload": "適中",
+      "summary": "看影片心得＋分組報告＋期末考，部分學生反映行政與給分標準較難捉摸。",
+      "source": "Dcard 輔大版"
+    },
+    "周偉": {
+      "sweetness": "普通",
+      "workload": "偏硬",
+      "summary": "投影片多圖片須靠口述勤做筆記，簡答題有深度，混過去有低分或被當風險。",
+      "source": "Dcard 輔大版"
+    },
+    "羅麥瑞": {
+      "sweetness": "普通",
+      "workload": "偏硬",
+      "summary": "修女人超好但全英授課、討論與書面口頭報告負荷重，適合英文佳想練口說者。",
+      "source": "Dcard 輔大版"
+    },
+    "廖國器": {
+      "sweetness": "偏硬",
+      "workload": "偏硬",
+      "summary": "無板書且音量較小須坐前排勤作筆記，給分不算甜（常見 60–70 分），在意 GPA 者慎選。",
+      "source": "Dcard 輔大版"
+    },
+    "林寬仁": {
+      "sweetness": "偏硬",
+      "workload": "偏硬",
+      "summary": "電機硬底子名師，偏重理論與邏輯細節，改卷嚴謹，絕非涼課。",
+      "source": "Dcard 輔大版"
+    },
+    "胡文欽": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "輔大國文菩薩級超搶手老師，氣氛超輕鬆，有寫作文就有基本高分，常拿 90–96 分。",
+      "source": "Dcard 輔大版"
+    },
+    "林宜均": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "神仙級佛心國文，無期中無分組，期末申論給範圍，點名少、給分大方常拿 94–96。",
+      "source": "Dcard 輔大版"
+    },
+    "張尊堯": {
+      "sweetness": "極甜",
+      "workload": "涼",
+      "summary": "體育超涼超甜熱門老師，出席正常配合上課不太刁難，常輕鬆 90+。",
+      "source": "Dcard 輔大版"
+    },
+    "劉冠駿": {
+      "sweetness": "甜",
+      "workload": "適中",
+      "summary": "暱稱小肥老師，超幽默親切像朋友、給分大方，運動量紮實有趣。",
+      "source": "Dcard 輔大版／OPT"
+    },
+    "張正妮": {
+      "sweetness": "甜",
+      "workload": "適中",
+      "summary": "刀子嘴豆腐心，嚴格要求運動褲、準時與禁滑手機，不踩雷配合完成多拿 90+。",
+      "source": "Dcard 輔大版"
+    },
+    "林敬民": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "學生評為體育天使老師，氣氛輕鬆不操勞，配合出席好過。",
+      "source": "Dcard 輔大版"
+    },
+    "呂湘瑜": {
+      "sweetness": "甜",
+      "workload": "適中",
+      "summary": "人很 Nice 包容度高，有筆記作文與分組報告＋開書考，按時交作業給分甜。",
+      "source": "Dcard 輔大版"
+    },
+    "夏春梅": {
+      "sweetness": "甜",
+      "workload": "適中",
+      "summary": "個性可愛溫和，少筆試大考以心得回饋與期末作品為主，整體給分甜。",
+      "source": "Dcard 輔大版"
+    },
+    "陳國香": {
+      "sweetness": "甜",
+      "workload": "適中",
+      "summary": "人很好且加分機會超多（常破百計算），雖有報告與開書考但給分大方好過。",
+      "source": "Dcard 輔大版"
+    },
+    "魏千鈞": {
+      "sweetness": "甜",
+      "workload": "涼",
+      "summary": "上課氣氛輕鬆不刁難，期中期末負擔相對輕，口碑甜又好過。",
+      "source": "Dcard 輔大版"
+    },
+    "謝元雄": {
+      "sweetness": "甜",
+      "workload": "偏硬",
+      "summary": "教學認真、禁滑手機不屬涼課，但只要認真參與思辨，最終給分其實很甜。",
+      "source": "Dcard 輔大版"
+    },
+    "林志誠": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "教學幽默溫柔、步調清楚，口碑為全輔大最好過英文老師之一，有交作業多能高分過。",
+      "source": "Dcard 輔大版"
+    },
+    "曾文瑩": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "資深國文老師、補充多，有國文札記與小組報告，照做安穩偏甜過關。",
+      "source": "Dcard 輔大版"
+    },
+    "吳冠辰": {
+      "sweetness": "中偏甜",
+      "workload": "適中",
+      "summary": "體育老師人不錯、前半段帶操後半段自由活動，但出席率抓得較嚴。",
+      "source": "Dcard 輔大版"
+    },
+    "陳美靜": {
+      "sweetness": "普通",
+      "workload": "適中",
+      "summary": "重視課堂點人問答與按時交作業，不算水課但照規定準備不會故意當人。",
+      "source": "Dcard 輔大版"
+    },
+    "陳冠蓉": {
+      "sweetness": "兩極",
+      "workload": "偏硬",
+      "summary": "講授紮實但缺席規定與作業格式嚴格，照做會過但拿 92+ 較花心力。",
+      "source": "Dcard 輔大版"
+    },
+    "臧翎": {
+      "sweetness": "兩極",
+      "workload": "適中",
+      "summary": "美式自主風格（TED 心得／拍片），部分人稱讚人不錯，也有人反映訊息回覆慢。",
+      "source": "Dcard 輔大版"
+    },
+    "高荻華": {
+      "sweetness": "偏硬",
+      "workload": "偏硬",
+      "summary": "作業與報告份量重（寫小說／拍片／改編等），不屬輕鬆涼課。",
+      "source": "Dcard 輔大版"
+    },
+    "戴子平": {
+      "sweetness": "偏硬",
+      "workload": "偏硬",
+      "summary": "要求深、常需上台發表與討論、少提早下課，只想混學分者壓力較大。",
+      "source": "Dcard 輔大版"
+    },
+    "陳麗秀": {
+      "sweetness": "偏硬",
+      "workload": "偏硬",
+      "summary": "英文嚴謹派老師，重出席作業與口試、禁滑手機，英文底子弱者需花心力。",
+      "source": "Dcard 輔大版"
+    }
+  },
+  "byCourseTeacher": {
+    "DK28019411": {
+      "sweetness": "未確認",
+      "workload": "未確認",
+      "summary": "李博逸老師 115-1 才到輔大、115-2 首次開授本課且大綱空白，給分高低尚無實測評價。",
+      "source": "輔大歷年開課查核"
+    }
+  }
+}

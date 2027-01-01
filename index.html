@@ -57,9 +57,8 @@
     <aside class="right">
       <div class="right-top">
         <div class="pills" id="catPills">
-          <button data-filter="featured" class="seg active">精選</button>
           <button data-filter="req" class="seg">必修</button>
-          <button data-filter="dept" class="seg">系選</button>
+          <button data-filter="dept" class="seg active">系選</button>
           <button data-filter="im" class="seg">資管</button>
           <button data-filter="core" class="seg">體英國</button>
           <button data-filter="ge" class="seg">通識</button>
@@ -74,9 +73,13 @@
         </div>
 
         <div class="search-row">
-          <input id="searchInput" class="input" type="search" placeholder="搜尋課名、老師、選課代碼、教室、系所..." />
-          <select id="deptSelect" class="select" title="依系所篩選">
-            <option value="">全部系所</option>
+          <input id="searchInput" class="input" type="search" placeholder="搜尋課名、老師、代碼、內容關鍵字..." />
+          <select id="sortSelect" class="select" title="依課程甜度、考試比例或名額排序">
+            <option value="smart">綜合推薦（甜度＋少考＋名額）</option>
+            <option value="sweet">給分甜度優先</option>
+            <option value="lessExam">少考試優先</option>
+            <option value="openSeats">外系名額多→少</option>
+            <option value="time">星期節次順序</option>
           </select>
           <select id="divSelect" class="select" title="依部別篩選">
             <option value="D">日間部</option>
@@ -101,6 +104,8 @@
           <div class="toggles">
             <button id="hideUnaddableBtn" type="button" class="toggle-chip active" title="隱藏系統「拒退拒加／可退拒加」、他系專題／導師時間與年級不符的課">✓ 排除不可加選</button>
             <button id="hideD1Btn" type="button" class="toggle-chip active" title="排除含早上 D1（08:10）的課">✓ 排除早八</button>
+            <button id="onlySweetBtn" type="button" class="toggle-chip" title="只顯示有公開口碑「極甜／甜／中偏甜」的課">只看給分甜</button>
+            <button id="onlyNoExamBtn" type="button" class="toggle-chip" title="只顯示官方 115-2 配分中「期中＋期末考 0%」的課">只看無期中期末考</button>
             <button id="onlyOpenBtn" type="button" class="toggle-chip" title="只顯示系統外系名額 > 0 的課">只看外系有名額</button>
             <button id="noConflictBtn" type="button" class="toggle-chip" title="只顯示不與目前已選課表衝堂的課">只看不衝堂</button>
           </div>
