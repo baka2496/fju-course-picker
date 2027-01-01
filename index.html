@@ -122,10 +122,10 @@
 
         <div id="geSubPills" class="ge-sub-pills hidden">
           <button data-ge="all" class="sub-seg active">全部通識</button>
-          <button data-ge="NT" class="sub-seg">NT 自然</button>
-          <button data-ge="PT" class="sub-seg">PT 人文</button>
-          <button data-ge="ST" class="sub-seg">ST 社會</button>
-          <button data-ge="DT" class="sub-seg">DT 永續</button>
+          <button data-ge="PT" class="sub-seg">人文與藝術</button>
+          <button data-ge="NT" class="sub-seg">自然與科技</button>
+          <button data-ge="ST" class="sub-seg">社會科學</button>
+          <button data-ge="DT" class="sub-seg hidden">永續素養</button>
         </div>
 
         <div class="filter-row">
@@ -372,6 +372,14 @@
             <div id="siblingChipsBox" class="sibling-chips"></div>
             <span class="field-hint">切換主修系所時會自動帶入常見同系分組，也可按「＋ 新增他組」用中文搜尋系名</span>
           </div>
+          <label class="field field-full">
+            <b>通識制度（依入學年度）</b>
+            <select id="prefGeSystem" class="input" data-picker-title="選擇通識制度">
+              <option value="auto">自動依年級（113前三大類／114起四大類）</option>
+              <option value="3">113 學年前入學｜三大類（人文／自然／社會）</option>
+              <option value="4">114 學年起入學｜四大類（＋永續素養）</option>
+            </select>
+          </label>
           <label class="field">
             <b>本學期學分上限</b>
             <input id="prefMaxCr" class="input" type="number" min="9" max="32" />

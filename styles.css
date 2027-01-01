@@ -146,6 +146,7 @@ select, option { background-color: var(--surface); color: var(--fg); }
 }
 .apple-select-btn.input {
   width: 100%;
+  max-width: 100%;
   background: var(--surface);
   color: var(--fg);
   border: 1px solid var(--border);
@@ -591,6 +592,7 @@ body.dark .cat-zero  { --blk-bg: rgba(142, 142, 147, 0.22);--blk-fg: #d1d1d6; }
   font-family: inherit; font-size: 11.5px; font-weight: 700;
   padding: 4px 10px; border-radius: 999px; cursor: pointer;
   border: none; background: var(--fill); color: var(--muted);
+  white-space: nowrap; flex-shrink: 0;
 }
 .sub-seg.active { background: var(--ok-soft); color: var(--ok); }
 
@@ -872,7 +874,7 @@ details.c-more[open] summary { margin-bottom: 6px; }
   padding: 14px;
 }
 .modal {
-  width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+  width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; overflow-x: hidden;
   background: var(--surface); border-radius: 20px; box-shadow: var(--shadow);
   padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;
 }
@@ -883,8 +885,8 @@ details.c-more[open] summary { margin-bottom: 6px; }
   padding: 13px; display: flex; flex-direction: column; gap: 9px;
 }
 .modal-sec h3 { font-size: 13px; font-weight: 700; color: var(--fg); }
-.form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
 .field-full { grid-column: 1 / -1; }
 .field b { color: var(--fg); font-weight: 600; }
 .field-hint { font-size: 11px; color: var(--muted); line-height: 1.4; }
@@ -1140,6 +1142,16 @@ details.c-more[open] summary { margin-bottom: 6px; }
     line-height: 1.3;
   }
   #browsePane .pills { background: var(--surface); }
+  #browsePane .ge-sub-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+  #browsePane .ge-sub-pills::-webkit-scrollbar { display: none; }
+  #browsePane .sub-seg { background: var(--surface); padding: 5px 11px; font-size: 12px; }
+  #browsePane .sub-seg.active { background: var(--ok-soft); color: var(--ok); }
   #browsePane .filter-row { gap: 0; }
   #browsePane .day-group { display: none; }
   #browsePane .status-strip { display: none; }
@@ -1399,6 +1411,6 @@ details.c-more[open] summary { margin-bottom: 6px; }
     font-variant-numeric: tabular-nums;
   }
 
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
   .toast { bottom: calc(78px + var(--safe-bottom)); }
 }

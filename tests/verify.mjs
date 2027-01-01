@@ -423,7 +423,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
         inViewport: r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight,
       };
     })()`);
-    assert.equal(desktopSelectAudit.selectCount, 11, `Expected all 11 <select> elements, got ${desktopSelectAudit.selectCount}`);
+    assert.equal(desktopSelectAudit.selectCount, 12, `Expected all 12 <select> elements, got ${desktopSelectAudit.selectCount}`);
     assert.equal(desktopSelectAudit.allHidden, true, "Every native <select> must be wrapped by custom Apple picker");
     assert.equal(desktopSelectAudit.allHaveSingleChev, true, "Every picker trigger must have exactly 1 crisp SVG chevron");
     assert.equal(desktopSelectAudit.scheme, "dark", "Dark mode must set color-scheme: dark");
@@ -434,10 +434,23 @@ async function runBrowserAndServerSuite(screenshotDir) {
     await snap("v10_desktop_sem_popover.png");
     await evalJs(`document.getElementById('pickerCloseBtn').click();`);
 
-    // Verify GE tab + "只看給分甜" + "只看無期中期末考" filters + snap!
+    // Verify GE tab 3-category mode (<=113 entry: 人文與藝術 / 自然與科技 / 社會科學, auto-mapping DTV8 & excluding DTD8)
     const geFilterRes = await evalJs(`(() => {
       document.querySelector('[data-filter="ge"]').click();
-      const allGe = document.querySelectorAll('.card').length;
+      const visibleGePills = [...document.querySelectorAll('#geSubPills .sub-seg')]
+        .filter(b => !b.classList.contains('hidden'))
+        .map(b => b.dataset.ge + ':' + b.textContent.trim());
+      const allGeNames = [...document.querySelectorAll('.card .c-name')].map(e => e.textContent.trim());
+      const hasInvalidDtd8 = allGeNames.some(n => n.includes('永續素養與風險管理') || n.includes('淨零碳規劃概論'));
+      const allGe = allGeNames.length;
+
+      // Click 社會科學 (ST) -> must include DTV8 性別關係 (officially maps to ST for <=113 entry!)
+      document.querySelector('#geSubPills [data-ge="ST"]').click();
+      const stNames = [...document.querySelectorAll('.card .c-name')].map(e => e.textContent.trim());
+      const hasGenderInSt = stNames.includes('性別關係');
+
+      // Reset back to all GE then test sweet + noExam
+      document.querySelector('#geSubPills [data-ge="all"]').click();
       document.getElementById('onlySweetBtn').click();
       const sweetCards = [...document.querySelectorAll('.card')];
       const sweetAllHigh = sweetCards.every(c => !!c.querySelector('.t-sweet-high'));
@@ -445,6 +458,9 @@ async function runBrowserAndServerSuite(screenshotDir) {
       const sweetNoExamCards = [...document.querySelectorAll('.card')];
       const allNoExam = sweetNoExamCards.every(c => !!c.querySelector('.t-noexam'));
       return {
+        visibleGePills,
+        hasInvalidDtd8,
+        hasGenderInSt,
         allGe,
         sweetCount: sweetCards.length,
         sweetAllHigh,
@@ -452,6 +468,13 @@ async function runBrowserAndServerSuite(screenshotDir) {
         allNoExam,
       };
     })()`);
+    assert.deepEqual(
+      geFilterRes.visibleGePills,
+      ["all:全部通識", "PT:人文與藝術", "NT:自然與科技", "ST:社會科學"],
+      `Expected exact 3 GE categories for <=113 entry, got ${JSON.stringify(geFilterRes.visibleGePills)}`
+    );
+    assert.equal(geFilterRes.hasInvalidDtd8, false, "DTD8 永續證照 must be auto-excluded for <=113 entry students");
+    assert.equal(geFilterRes.hasGenderInSt, true, "DTV8 性別關係 must appear under 社會科學 (ST) for <=113 entry students");
     assert.ok(geFilterRes.allGe >= 50);
     assert.ok(geFilterRes.sweetCount >= 15, `Expected >=15 verified sweet GE courses, got ${geFilterRes.sweetCount}`);
     assert.equal(geFilterRes.sweetAllHigh, true, "onlySweet filter returned non-sweet course");
@@ -760,14 +783,14 @@ async function runBrowserAndServerSuite(screenshotDir) {
       await new Promise((r) => setTimeout(r, 220));
       await snap("v7_mob_ios_light_settings.png");
 
-      // Also snap Light Mode Browse on mobile to verify light theme polish!
+      // Also snap Light Mode Browse on mobile to verify light theme + 3-category GE pills polish!
       await evalJs(`(() => {
         document.querySelector('[data-mob-nav="browse"]').click();
         document.querySelector('[data-filter="ge"]').click();
         document.getElementById('onlySweetBtn').click();
       })()`);
       await new Promise((r) => setTimeout(r, 180));
-      await snap("v7_mob_ios_light_browse.png");
+      await snap("v12_mob_ge_3cats_light.png");
 
       // === iOS Touch Emulation + Dynamic Island (59px) & Home Indicator (34px) Safe-Area + iPhone SE (375px) ===
       await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -863,11 +886,14 @@ async function runBrowserAndServerSuite(screenshotDir) {
       await new Promise((r) => setTimeout(r, 150));
       await snap("v10_mob_settings_sem_picker.png");
 
-      // Also snap Mobile Settings Preferences Modal showing Chinese sibling chips
-      await evalJs(`(() => {
+      // Also snap Mobile Settings Preferences Modal showing Chinese sibling chips & zero horizontal overflow
+      const mobModalOverflow = await evalJs(`(() => {
         document.getElementById('pickerCloseBtn').click();
         document.getElementById('mobOpenPrefsBtn').click();
+        const modal = document.querySelector('#settingsModal .modal');
+        return modal.scrollWidth > modal.clientWidth + 1;
       })()`);
+      assert.equal(mobModalOverflow, false, "Mobile settings modal overflows horizontally");
       await new Promise((r) => setTimeout(r, 150));
       await snap("v11_mob_settings_chips.png");
       await evalJs(`(() => {

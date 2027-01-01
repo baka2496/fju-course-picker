@@ -66,6 +66,7 @@
     majorDpt: '1R',
     siblingDpts: ['56'],
     grade: 3,
+    geSystem: 'auto',
     targets: {
       maxCr: 25,
       minCr: 12,
@@ -805,6 +806,43 @@
     showToast(`已鎖定帶入 ${defaults.length} 門本系必修（新增 ${added} 門）`);
   }
 
+  const GE_FIELD_LABEL = {
+    PT: '人文與藝術',
+    NT: '自然與科技',
+    ST: '社會科學',
+    DT: '永續素養',
+  };
+
+  function getGeSystemMode() {
+    if (prefs.geSystem === '3' || prefs.geSystem === '4') return prefs.geSystem;
+    const semHy = Number(String(currentSemId || '115-2').split('-')[0]) || 115;
+    const entryYear = semHy - (Number(prefs.grade) || 3) + 1;
+    return entryYear >= 114 ? '4' : '3';
+  }
+
+  function getEffectiveGeInfo(c) {
+    if (c.dpt === 'PT' || c.dpt === 'NT' || c.dpt === 'ST') {
+      return { field: c.dpt, label: GE_FIELD_LABEL[c.dpt], mappedFromDt: false, invalidFor3: false };
+    }
+    if (c.dpt === 'DT') {
+      if (getGeSystemMode() === '4') {
+        return { field: 'DT', label: GE_FIELD_LABEL.DT, mappedFromDt: false, invalidFor3: false };
+      }
+      const note = c.note || '';
+      if (note.includes('抵認PT') || note.includes('抵認 PT')) {
+        return { field: 'PT', label: GE_FIELD_LABEL.PT, mappedFromDt: true, invalidFor3: false };
+      }
+      if (note.includes('抵認NT') || note.includes('抵認 NT')) {
+        return { field: 'NT', label: GE_FIELD_LABEL.NT, mappedFromDt: true, invalidFor3: false };
+      }
+      if (note.includes('抵認ST') || note.includes('抵認 ST')) {
+        return { field: 'ST', label: GE_FIELD_LABEL.ST, mappedFromDt: true, invalidFor3: false };
+      }
+      return { field: 'DT_INVALID', label: '永續證照', mappedFromDt: false, invalidFor3: true };
+    }
+    return { field: '', label: '', mappedFromDt: false, invalidFor3: false };
+  }
+
   // --- Filtering & Ranking ---
   function isUnaddableCourse(c) {
     if (selectedIds.has(c.id)) return false;
@@ -813,6 +851,7 @@
       return (c.yMin > 0 && prefs.grade < c.yMin) || (c.yMax > 0 && prefs.grade > c.yMax);
     }
     if (c.kind && c.kind.includes('拒加')) return true;
+    if (classifyCourse(c) === 'ge' && getEffectiveGeInfo(c).invalidFor3) return true;
     if (c.div === 'D' || c.div === 'C') {
       if (c.yMin > 0 && prefs.grade < c.yMin) return true;
       if (c.yMax > 0 && prefs.grade > c.yMax) return true;
@@ -876,7 +915,8 @@
         else if (activeCat === 'core' && cat !== 'core') continue;
         else if (activeCat === 'ge') {
           if (cat !== 'ge') continue;
-          if (activeGeField !== 'all' && c.dpt !== activeGeField) continue;
+          const geInfo = getEffectiveGeInfo(c);
+          if (activeGeField !== 'all' && geInfo.field !== activeGeField) continue;
         }
       }
 
@@ -1024,6 +1064,10 @@
       tips.push(`外系（資管）超出剩餘 ${T.extGoal} 學分額度（多出 ${extCr - T.extGoal} 學分）`);
     }
     if (geList.length > T.geMax) tips.push(`通識超過每學期 ${T.geMax} 科上限`);
+    const invalidDtSelected = geList.filter((c) => getEffectiveGeInfo(c).invalidFor3);
+    if (invalidDtSelected.length) {
+      tips.push(`注意：${invalidDtSelected.map((c) => c.name).join('、')}（永續證照）對 113 學年前入學不計入畢業學分`);
+    }
     if (peList.length > 1) tips.push('體育每學期最多選 1 門');
     if (passedSelected.length) {
       tips.push(`注意：${passedSelected.map((c) => c.name).join('、')} 在匯入紀錄中已修過`);
@@ -1046,6 +1090,10 @@
     });
     const geSub = document.getElementById('geSubPills');
     geSub.classList.toggle('hidden', activeCat !== 'ge');
+    const is4Ge = getGeSystemMode() === '4';
+    const dtSubBtn = geSub.querySelector('[data-ge="DT"]');
+    if (dtSubBtn) dtSubBtn.classList.toggle('hidden', !is4Ge);
+    if (!is4Ge && activeGeField === 'DT') activeGeField = 'all';
     geSub.querySelectorAll('.sub-seg').forEach((b) => {
       b.classList.toggle('active', b.dataset.ge === activeGeField);
     });
@@ -1287,6 +1335,7 @@
             }</div>`
           : ''
       }
+      ${c.note ? `<div><b>官方備註：</b>${escapeHtml(c.note)}</div>` : ''}
       ${c.sylFull ? `<div><b>課程目標：</b>${escapeHtml(c.sylFull)}</div>` : ''}
       ${c.gradingExplain ? `<div><b>評量說明：</b>${escapeHtml(c.gradingExplain)}</div>` : ''}
       ${c.norms ? `<div><b>課堂規範：</b>${escapeHtml(c.norms)}</div>` : ''}
@@ -1406,6 +1455,14 @@
       note.className = 'filter-note';
       note.innerHTML = `<b>資管系 ${escapeHtml(currentSemId)} 開課現況：</b>資料庫共 ${allIm.length} 門（已自動排除 ${allIm.length - addableIm.length} 門拒加／資訊系統專題／導師時間）；可加選 <b>${addableIm.length}</b> 門中，<b>${openIm.length}</b> 門開放外系名額，已依甜度、考試比例與名額排序。`;
       scroller.appendChild(note);
+    } else if (activeCat === 'ge' && !searchQuery.trim() && !activeSlotFilter) {
+      const is3Ge = getGeSystemMode() === '3';
+      const note = document.createElement('div');
+      note.className = 'filter-note';
+      note.innerHTML = is3Ge
+        ? '<b>通識三大類制（113 學年含前入學）：</b>人文與藝術、自然與科技、社會科學各 4 學分（共 12 學分）。原永續多元（DTV8）已依官方備註歸入對應三大類，並自動排除不計畢業學分的永續證照（DTD8）。'
+        : '<b>通識四大類制（114 學年起入學）：</b>人文與藝術、自然與科技、社會科學、永續素養各 2 學分＋任選 2 學分（共 10 學分）。';
+      scroller.appendChild(note);
     }
 
     if (!matches.length) {
@@ -1466,7 +1523,17 @@
         seatCls = 'seat-open';
       }
 
-      const geTagExtra = cat === 'ge' && c.dpt ? `・${c.dpt}` : '';
+      const geInfo = cat === 'ge' ? getEffectiveGeInfo(c) : null;
+      let catBadgeHtml = `<span class="tag ${tg.cls}${!searchQuery.trim() && !activeSlotFilter && cat === activeCat && cat !== 'ge' ? ' tag-cat-dup' : ''}">${tg.text}</span>`;
+      if (cat === 'ge' && geInfo) {
+        if (geInfo.invalidFor3) {
+          catBadgeHtml = '<span class="tag t-req" title="輔大全人教育中心規定：113學年度（含）前入學學生修習永續證照（DTD8）不計入畢業學分">永續證照・不計113前畢業學分</span>';
+        } else if (geInfo.mappedFromDt) {
+          catBadgeHtml = `<span class="tag t-ge" title="官方備註：113學年度（含）前入學可抵認${escapeHtml(geInfo.label)}通識學分">${escapeHtml(geInfo.label)}・原DT可抵</span>`;
+        } else {
+          catBadgeHtml = `<span class="tag t-ge">${escapeHtml(geInfo.label)}</span>`;
+        }
+      }
       const langBadge = c.lang && c.lang !== '中文' ? `<span class="tag t-meta">${escapeHtml(c.lang)}</span>` : '';
       const kindBadge =
         c.kind === '不代入' || (c.kind && c.kind.includes('拒加'))
@@ -1523,8 +1590,6 @@
         else if (sw === '偏硬') reviewCls = 'rev-hard';
       }
 
-      const dupCatCls = !searchQuery.trim() && !activeSlotFilter && cat === activeCat && cat !== 'ge' ? ' tag-cat-dup' : '';
-
       const card = document.createElement('div');
       card.className = `card ${checked ? 'checked' : ''}`;
       card.innerHTML = `
@@ -1536,7 +1601,7 @@
           <button type="button" class="ios-add-btn ${checked ? 'checked' : ''}" data-toggle-id="${escapeHtml(c.id)}" ${isLocked ? 'disabled title="已鎖定必修"' : `title="${checked ? '從課表移除' : '加入課表'}"`} aria-pressed="${checked ? 'true' : 'false'}">${checked ? '✓' : '＋'}</button>
         </div>
         <div class="c-badges">
-          <span class="tag ${tg.cls}${dupCatCls}">${tg.text}${escapeHtml(geTagExtra)}</span>
+          ${catBadgeHtml}
           ${sweetBadge}${examBadge}${langBadge}<span class="seat-pill ${seatCls}">${escapeHtml(seatLabel)}</span>${kindBadge}${dkBadge}${termBadge}${passedBadge}
         </div>
         ${renderGradingBarHtml(c)}
@@ -1847,6 +1912,7 @@
   function openSettingsModal() {
     document.getElementById('prefMajorDpt').value = prefs.majorDpt;
     document.getElementById('prefGrade').value = String(prefs.grade);
+    document.getElementById('prefGeSystem').value = prefs.geSystem || 'auto';
     draftSiblingDpts = [...(prefs.siblingDpts || [])].filter((c) => c && c !== prefs.majorDpt);
     renderSiblingChips();
     document.getElementById('prefMaxCr').value = String(prefs.targets.maxCr);
@@ -2138,6 +2204,7 @@
     document.getElementById('savePrefsBtn').onclick = () => {
       prefs.majorDpt = document.getElementById('prefMajorDpt').value;
       prefs.grade = Number(document.getElementById('prefGrade').value) || 3;
+      prefs.geSystem = document.getElementById('prefGeSystem').value || 'auto';
       prefs.siblingDpts = draftSiblingDpts.filter((c) => c && c !== prefs.majorDpt);
       prefs.targets = {
         maxCr: Number(document.getElementById('prefMaxCr').value) || 25,
