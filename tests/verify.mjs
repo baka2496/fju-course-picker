@@ -204,6 +204,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
     [
       "--headless=new",
       "--disable-gpu",
+      "--disable-dev-shm-usage",
       "--no-first-run",
       "--no-default-browser-check",
       `--remote-debugging-port=${cdpPort}`,
@@ -217,14 +218,14 @@ async function runBrowserAndServerSuite(screenshotDir) {
   let ws;
   try {
     let target;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 120; i++) {
       try {
         const resp = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
         const pages = await resp.json();
         target = pages.find((p) => p.type === "page");
         if (target?.webSocketDebuggerUrl) break;
       } catch {}
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 200));
     }
     assert.ok(target?.webSocketDebuggerUrl, "Failed to connect to browser CDP");
 
