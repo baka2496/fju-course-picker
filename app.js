@@ -281,27 +281,6 @@
     return picked;
   }
 
-  // Visual grading bar classifier
-  function gradingSegmentClass(name) {
-    if (/期中|期末|小考|前測|口試/.test(name)) return 'exam';
-    if (/報告|專題|個案|展演/.test(name)) return 'report';
-    if (/作業|參與|實作|筆記|互評/.test(name)) return 'work';
-    return 'other';
-  }
-
-  function renderGradingBarHtml(c) {
-    if (!Array.isArray(c.gItems) || !c.gItems.length) return '';
-    const total = c.gItems.reduce((s, [, pct]) => s + pct, 0) || 100;
-    const segs = c.gItems
-      .map(([name, pct]) => {
-        const cls = gradingSegmentClass(name);
-        const w = Math.max(2, (pct / total) * 100).toFixed(1);
-        return `<div class="g-seg ${cls}" style="width:${w}%" title="${escapeHtml(`${name} ${pct}%`)}"></div>`;
-      })
-      .join('');
-    return `<div class="g-bar-wrap"><div class="g-bar" aria-label="官方配分比例彩條">${segs}</div></div>`;
-  }
-
   // --- Data Loading ---
   function loadScript(src) {
     return new Promise((resolve, reject) => {
@@ -1313,16 +1292,10 @@
     const sw = c.sweet || '未確認';
     const reviewText = c.review ? `【${sw}${c.load ? '・' + c.load : ''}】${c.review}（${c.reviewSrc || '公開評價'}）` : '尚無公開評價（未確認）';
 
-    const gBar = renderGradingBarHtml(c);
-    const gLegend = gBar
-      ? '<div class="g-legend"><span><i style="background:var(--g-exam)"></i>考試</span><span><i style="background:var(--g-report)"></i>報告/專題</span><span><i style="background:var(--g-work)"></i>作業/參與</span><span><i style="background:var(--g-other)"></i>其他</span></div>'
-      : '';
-
     document.getElementById('sheetTitle').textContent = c.name;
     document.getElementById('sheetSub').textContent = `${c.deptName} · ${c.teacher} · ${c.timeText} · ${c.room} · ${c.cr} 學分`;
     document.getElementById('sheetBody').innerHTML = `
       <div><b>選課代碼：</b><span class="mono">${escapeHtml(c.code)}</span>（${escapeHtml(c.kind)}｜名額 ${c.cap}／外系 ${c.extCap}）</div>
-      ${gBar}${gLegend}
       <div><b>在幹嘛：</b>${escapeHtml(whatText)}</div>
       <div><b>配分：</b>${escapeHtml(gradeText)}</div>
       <div><b>老師給分：</b>${escapeHtml(reviewText)}</div>
@@ -1604,7 +1577,6 @@
           ${catBadgeHtml}
           ${sweetBadge}${examBadge}${langBadge}<span class="seat-pill ${seatCls}">${escapeHtml(seatLabel)}</span>${kindBadge}${dkBadge}${termBadge}${passedBadge}
         </div>
-        ${renderGradingBarHtml(c)}
         <div class="c-brief">
           <div class="c-brief-row"><b>在幹嘛：</b><span>${escapeHtml(whatText)}</span></div>
           <div class="c-brief-row"><b>配分：</b><span class="${gradeHasOfficial ? 'grade-strong' : ''}">${escapeHtml(gradeText)}</span></div>

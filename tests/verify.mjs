@@ -409,7 +409,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
     assert.equal(pickRes.topbarOverflow, false, "Topbar overflows at 1440px");
     assert.equal(pickRes.hasJunk, false, "IM tab leaked 資訊系統專題 / 導師時間 / 產業實習 by default");
     assert.ok(pickRes.cards >= 30 && pickRes.cards <= 45, `Expected clean addable IM count, got ${pickRes.cards}`);
-    assert.ok(pickRes.gradingBars >= 20, `Expected >=20 visual grading bars in IM tab, got ${pickRes.gradingBars}`);
+    assert.equal(pickRes.gradingBars, 0, `Cards should not render unnecessary grading bar line, got ${pickRes.gradingBars}`);
     assert.ok(pickRes.tags >= pickRes.cards);
     assert.ok(pickRes.noteText.includes("資管系 115-2") && pickRes.noteText.includes("已自動排除 22 門"));
     assert.equal(pickRes.noteText.includes("資工"), false, "IM note should not mention 資工");
@@ -713,7 +713,7 @@ async function runBrowserAndServerSuite(screenshotDir) {
       })()`);
       assert.equal(mobBrowse.overflow, false, "Horizontal overflow on mobile browse tab");
       assert.equal(mobBrowse.tabbarVisible, true, "Mobile bottom tab bar must be visible at 390px");
-      assert.ok(mobBrowse.bars >= 20, "Mobile cards should display visual grading bars");
+      assert.equal(mobBrowse.bars, 0, "Mobile cards should not render unnecessary grading bar line");
       assert.ok(
         mobBrowse.cardRects[0].top <= 230,
         `Option A regression: first mobile card pushed down too far (top=${mobBrowse.cardRects[0].top})`
@@ -725,16 +725,18 @@ async function runBrowserAndServerSuite(screenshotDir) {
       await new Promise((r) => setTimeout(r, 200));
       await snap("v7_mob_ios_dark_browse.png");
 
-      // Verify tapping an unselected mobile browse card opens the full Bottom Sheet
+      // Verify tapping an unselected mobile browse card opens the full Bottom Sheet cleanly without grading bar
       const browseCardSheet = await evalJs(`(() => {
         document.querySelector('#browsePane .card').click();
         const open = !document.getElementById('courseSheetBackdrop').classList.contains('hidden');
-        const hasLegend = !!document.querySelector('#sheetBody .g-legend');
+        const hasGradingText = document.getElementById('sheetBody').textContent.includes('配分：');
+        const hasBar = !!document.querySelector('#sheetBody .g-bar');
         document.getElementById('closeSheetBtn').click();
-        return { open, hasLegend };
+        return { open, hasGradingText, hasBar };
       })()`);
       assert.equal(browseCardSheet.open, true, "Tapping a mobile course card should open bottom sheet");
-      assert.equal(browseCardSheet.hasLegend, true, "Course sheet should show grading color legend");
+      assert.equal(browseCardSheet.hasGradingText, true, "Course sheet should show grading breakdown text");
+      assert.equal(browseCardSheet.hasBar, false, "Course sheet should not show unnecessary grading bar");
 
       // Mobile Tab 1: Timetable (all 5 days fit inside 390px, ZERO horizontal scroll!)
       const mobTT = await evalJs(`(() => {
@@ -763,19 +765,21 @@ async function runBrowserAndServerSuite(screenshotDir) {
       await new Promise((r) => setTimeout(r, 200));
       await snap("v7_mob_ios_dark_timetable.png");
 
-      // Tap a timetable block -> verify iOS Bottom Sheet opens with grading bar & actions
+      // Tap a timetable block -> verify iOS Bottom Sheet opens with grading text & actions
       const sheetRes = await evalJs(`(() => {
         const blk = document.querySelector('.blk[data-open-sheet="D740311885"]');
         blk.click();
         return {
           open: !document.getElementById('courseSheetBackdrop').classList.contains('hidden'),
           title: document.getElementById('sheetTitle').textContent.trim(),
+          hasGrading: document.getElementById('sheetBody').textContent.includes('配分：'),
           hasBar: !!document.querySelector('#sheetBody .g-bar'),
         };
       })()`);
       assert.equal(sheetRes.open, true, "Tapping mobile timetable block should open bottom sheet");
       assert.equal(sheetRes.title, "自然語言處理");
-      assert.equal(sheetRes.hasBar, true, "Course bottom sheet should show visual grading bar");
+      assert.equal(sheetRes.hasGrading, true, "Course bottom sheet should show official grading text");
+      assert.equal(sheetRes.hasBar, false, "Course bottom sheet should not render unnecessary grading bar");
       await new Promise((r) => setTimeout(r, 150));
       await snap("v7_mob_ios_dark_sheet.png");
 

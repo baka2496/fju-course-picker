@@ -764,30 +764,6 @@ body.dark .t-noexam     { color: #64d2ff; }
 body.dark .seat-low  { color: #ffb340; }
 body.dark .seat-zero { color: #ff6961; }
 
-/* Visual Grading Proportion Bar */
-.g-bar-wrap {
-  margin-top: 7px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.g-bar {
-  height: 5px;
-  border-radius: 999px;
-  overflow: hidden;
-  display: flex;
-  gap: 2px;
-  background: var(--fill);
-}
-.g-seg { height: 100%; border-radius: 2px; min-width: 3px; }
-.g-seg.exam   { background: var(--g-exam); }
-.g-seg.report { background: var(--g-report); }
-.g-seg.work   { background: var(--g-work); }
-.g-seg.other  { background: var(--g-other); }
-.g-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
-.g-legend span { display: inline-flex; align-items: center; gap: 4px; }
-.g-legend i { width: 7px; height: 7px; border-radius: 99px; display: inline-block; }
-
 .c-brief {
   margin-top: 7px;
   font-size: 12.5px;
@@ -1214,9 +1190,7 @@ details.c-more[open] summary { margin-bottom: 6px; }
   #browsePane .ios-add-btn.checked { font-size: 13.5px; }
   #browsePane .c-badges { margin-top: 7px; gap: 5px; }
   #browsePane .tag-cat-dup { display: none; }
-  #browsePane .g-bar-wrap { margin-top: 7px; }
-  #browsePane .g-bar { height: 4px; }
-  #browsePane .c-brief { margin-top: 6px; gap: 3px; font-size: 12.5px; }
+  #browsePane .c-brief { margin-top: 7px; gap: 3px; font-size: 12.5px; }
   #browsePane .c-brief-row {
     display: block;
     white-space: nowrap;
